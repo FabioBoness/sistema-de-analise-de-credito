@@ -4,5 +4,7 @@ __pycache__/
 media/
 staticfiles/
 .env
+sync_para_render.py
+sync_render_backup.json
 .vscode/
 .idea/

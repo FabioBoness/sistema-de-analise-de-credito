@@ -7,7 +7,8 @@ from usuarios.models import Agencia, PerfilUsuario
 from clientes.models import Cliente, ContaBancaria
 from parametros.models import LinhaCredito, ParametroCredito, PesoIndicador, RegraAlcada, FaixaDecisao, TaxaMercado
 from propostas.models import PropostaCredito, OperacaoCredito, Garantia, DocumentoProposta
-from analises.services import MotorDecisaoCredito, registrar_voto_proposta
+from analises.models import VotoAnalise
+from analises.services import MotorDecisaoCredito
 
 class Command(BaseCommand):
     help = 'Popula a base de dados PostgreSQL com dados de demonstração completos do sistema.'
@@ -205,6 +206,15 @@ class Command(BaseCommand):
         admin_user = User.objects.get(username='admin')
         joao_user = User.objects.get(username='joao.silva')
         maria_user = User.objects.get(username='maria.oliveira')
+        carlos_user = User.objects.get(username='carlos.santos')
+        ana_user = User.objects.get(username='ana.costa')
+
+        votantes_por_nivel = {
+            1: (joao_user, maria_user),
+            2: (maria_user, carlos_user),
+            3: (carlos_user, ana_user),
+            4: (ana_user, admin_user),
+        }
 
         for num_p, cpf, linha_n, val, prz, sist, gar_t, gar_v, st, niv in propostas_setup:
             c = clientes_criados[cpf]
@@ -256,22 +266,53 @@ class Command(BaseCommand):
                     defaults={'status': 'EMITIDO', 'obrigatorio': True}
                 )
 
-            # Se aprovado ou reprovado, simular votos
+            # Se aprovado ou reprovado, simular votos conforme regra de Melhor de 3 por nível
             if st == 'APROVADO':
+                for nivel in range(1, niv + 1):
+                    for idx, votante in enumerate(votantes_por_nivel[nivel], start=1):
+                        VotoAnalise.objects.get_or_create(
+                            proposta=p,
+                            nivel_votacao=nivel,
+                            usuario=votante,
+                            defaults={
+                                'voto': 'APROVADO',
+                                'parecer': f'Parecer favorável Nível {nivel} ({idx}/2). Capacidade financeira comprovada.',
+                            },
+                        )
                 p.status = 'APROVADO'
+                p.valor_aprovado = val
+                p.data_conclusao = timezone.now()
                 p.save()
-                registrar_voto_proposta(p, joao_user, 'APROVADO', 'Parecer favorável Nível 1. Capacidade financeira comprovada.', 1)
-                if niv >= 2:
-                    registrar_voto_proposta(p, maria_user, 'APROVADO', 'Parecer favorável Nível 2. Alçada gerencial deferida.', 2)
             elif st == 'APROVADO_COM_RESSALVA':
+                for nivel in range(1, niv + 1):
+                    for idx, votante in enumerate(votantes_por_nivel[nivel], start=1):
+                        VotoAnalise.objects.get_or_create(
+                            proposta=p,
+                            nivel_votacao=nivel,
+                            usuario=votante,
+                            defaults={
+                                'voto': 'APROVADO_COM_RESSALVA',
+                                'parecer': f'Aprovado com ressalva Nível {nivel} ({idx}/2): exigir garantia adicional ou aval.',
+                            },
+                        )
                 p.status = 'APROVADO_COM_RESSALVA'
+                p.valor_aprovado = val
+                p.data_conclusao = timezone.now()
                 p.save()
-                registrar_voto_proposta(p, joao_user, 'APROVADO_COM_RESSALVA', 'Aprovado com ressalva: exigir garantia adicional ou aval.', 1)
-                if niv >= 2:
-                    registrar_voto_proposta(p, maria_user, 'APROVADO_COM_RESSALVA', 'Aprovado com ressalva conforme diretrizes institucionais.', 2)
             elif st == 'REPROVADO':
+                for idx, votante in enumerate(votantes_por_nivel[1], start=1):
+                    VotoAnalise.objects.get_or_create(
+                        proposta=p,
+                        nivel_votacao=1,
+                        usuario=votante,
+                        defaults={
+                            'voto': 'REPROVADO',
+                            'parecer': f'Reprovado Nível 1 ({idx}/2): proposta fora das políticas de risco e comprometimento de receita.',
+                        },
+                    )
                 p.status = 'REPROVADO'
+                p.valor_aprovado = None
+                p.data_conclusao = timezone.now()
                 p.save()
-                registrar_voto_proposta(p, joao_user, 'REPROVADO', 'Proposta fora das políticas de risco e comprometimento de receita.', 1)
 
         self.stdout.write(self.style.SUCCESS("Dados de demonstração populados com sucesso no PostgreSQL!"))
