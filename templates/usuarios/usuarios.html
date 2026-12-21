@@ -1,0 +1,325 @@
+{% extends 'base.html' %}
+
+{% block title %}Gestão de Usuários - Sistema de Análise e Risco de Crédito{% endblock %}
+
+{% block breadcrumbs %}
+<span>Início</span> / <span>Configurações</span> / <strong>Usuários</strong>
+{% endblock %}
+
+{% block content %}
+<!-- Abas do Módulo Configurações -->
+<div class="module-tabs">
+    {% if current_user_profile.pode_gerenciar_instituicao or not current_user_profile and request.user.is_superuser %}
+    <a href="{% url 'instituicao_view' %}" class="tab-item">
+        <i class="fa-solid fa-building-columns"></i> Agências
+    </a>
+    {% endif %}
+    <a href="{% url 'usuarios_view' %}" class="tab-item active">
+        <i class="fa-solid fa-users"></i> Usuários
+    </a>
+</div>
+
+<div class="page-header">
+    <div>
+        <h1 class="page-title">Gestão de Usuários</h1>
+        <p class="page-subtitle">Submódulo de Configurações para cadastrar, gerenciar perfis, permissões e o acesso dos usuários ao sistema.</p>
+    </div>
+</div>
+
+<!-- Métricas de Usuários (Wireframe 4.6) -->
+<div class="kpi-grid">
+    <div class="kpi-card">
+        <div class="kpi-icon blue"><i class="fa-solid fa-users"></i></div>
+        <div>
+            <div class="kpi-value">{{ total_usuarios }}</div>
+            <div class="kpi-label">Total de Usuários</div>
+        </div>
+    </div>
+
+    <div class="kpi-card">
+        <div class="kpi-icon green"><i class="fa-solid fa-user-check"></i></div>
+        <div>
+            <div class="kpi-value">{{ total_ativos }}</div>
+            <div class="kpi-label">Usuários Ativos</div>
+        </div>
+    </div>
+
+    <div class="kpi-card">
+        <div class="kpi-icon red"><i class="fa-solid fa-user-slash"></i></div>
+        <div>
+            <div class="kpi-value">{{ total_inativos }}</div>
+            <div class="kpi-label">Usuários Inativos</div>
+        </div>
+    </div>
+</div>
+
+<div style="display: grid; grid-template-columns: 3fr 2fr; gap: 1.5rem;">
+    <!-- Coluna Esquerda: Tabela de Usuários -->
+    <div class="card">
+        <div class="card-title">
+            <span><i class="fa-solid fa-address-book" style="color: var(--primary); margin-right: 8px;"></i> Usuários do Sistema</span>
+            <button type="button" onclick="limparFormUsuario()" class="btn btn-sm btn-primary">
+                <i class="fa-solid fa-user-plus"></i> Novo Usuário
+            </button>
+        </div>
+
+        <!-- Filtros de Usuários -->
+        <form method="get" action="{% url 'usuarios_view' %}" style="margin-bottom: 1.25rem; background: var(--bg-subtle, #f8fafc); padding: 0.85rem; border-radius: 8px; border: 1px solid var(--border-color);">
+            <div style="display: flex; gap: 0.5rem; margin-bottom: 0.75rem;">
+                <input type="text" name="q" class="form-control" placeholder="Buscar por nome, usuário ou e-mail..." value="{{ q }}">
+            </div>
+            
+            <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.65rem; margin-bottom: 0.85rem;">
+                <div>
+                    <label class="form-label" style="font-size: 0.76rem; font-weight: 600; margin-bottom: 3px;">Perfil / Cargo</label>
+                    <select name="cargo" class="form-control" style="font-size: 0.82rem; padding: 0.35rem 0.6rem;">
+                        <option value="">Todos os Cargos</option>
+                        {% for c in cargos_disponiveis %}
+                            <option value="{{ c }}" {% if cargo_filter == c %}selected{% endif %}>{{ c }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label class="form-label" style="font-size: 0.76rem; font-weight: 600; margin-bottom: 3px;">Setor</label>
+                    <select name="setor" class="form-control" style="font-size: 0.82rem; padding: 0.35rem 0.6rem;">
+                        <option value="">Todos os Setores</option>
+                        {% for s in setores_disponiveis %}
+                            <option value="{{ s }}" {% if setor_filter == s %}selected{% endif %}>{{ s }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label class="form-label" style="font-size: 0.76rem; font-weight: 600; margin-bottom: 3px;">Alçada</label>
+                    <select name="alcada" class="form-control" style="font-size: 0.82rem; padding: 0.35rem 0.6rem;">
+                        <option value="">Todas as Alçadas</option>
+                        <option value="1" {% if alcada_filter == '1' %}selected{% endif %}>Nível 1 - Gestor de conta</option>
+                        <option value="2" {% if alcada_filter == '2' %}selected{% endif %}>Nível 2 - Gerência de agência</option>
+                        <option value="3" {% if alcada_filter == '3' %}selected{% endif %}>Nível 3 - Análise técnica</option>
+                        <option value="4" {% if alcada_filter == '4' %}selected{% endif %}>Nível 4 - Diretoria</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="form-label" style="font-size: 0.76rem; font-weight: 600; margin-bottom: 3px;">Status</label>
+                    <select name="status" class="form-control" style="font-size: 0.82rem; padding: 0.35rem 0.6rem;">
+                        <option value="">Todos</option>
+                        <option value="ativo" {% if status_filter == 'ativo' %}selected{% endif %}>Ativo</option>
+                        <option value="inativo" {% if status_filter == 'inativo' %}selected{% endif %}>Inativo</option>
+                    </select>
+                </div>
+            </div>
+
+            <div style="display: flex; justify-content: flex-end; align-items: center; gap: 0.5rem;">
+                {% if q or cargo_filter or setor_filter or alcada_filter or status_filter %}
+                    <a href="{% url 'usuarios_view' %}" class="btn btn-sm btn-secondary">
+                        <i class="fa-solid fa-xmark"></i> Limpar Filtros
+                    </a>
+                {% endif %}
+                <button type="submit" class="btn btn-sm btn-primary">
+                    <i class="fa-solid fa-filter"></i> Aplicar Filtros
+                </button>
+            </div>
+        </form>
+
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Nome</th>
+                        <th>Perfil / Cargo</th>
+                        <th>Setor</th>
+                        <th>Alçada</th>
+                        <th>Status</th>
+                        <th style="text-align: right;">Ações</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for u in usuarios %}
+                    <tr {% if usuario_selecionado and usuario_selecionado.id == u.id %}style="background-color: #eff6ff;"{% endif %}>
+                        <td>
+                            <strong>{{ u.get_full_name|default:u.username }}</strong>
+                            <div style="font-size: 0.72rem; color: var(--text-muted);">@{{ u.username }}</div>
+                        </td>
+                        <td>{{ u.perfil.cargo|default:"Analista de Crédito" }}</td>
+                        <td>{{ u.perfil.setor|default:"Crédito" }}</td>
+                        <td>
+                            <span class="badge" style="background: #e2e8f0; color: #334155;">Nível {{ u.perfil.nivel_votacao_autorizado|default:1 }}</span>
+                        </td>
+                        <td>
+                            {% if u.is_active %}
+                                <span class="badge badge-aprovado">Ativo</span>
+                            {% else %}
+                                <span class="badge badge-reprovado">Inativo</span>
+                            {% endif %}
+                        </td>
+                        <td style="text-align: right;">
+                            <a href="?user_id={{ u.id }}{% if q %}&q={{ q }}{% endif %}{% if cargo_filter %}&cargo={{ cargo_filter }}{% endif %}{% if setor_filter %}&setor={{ setor_filter }}{% endif %}{% if alcada_filter %}&alcada={{ alcada_filter }}{% endif %}{% if status_filter %}&status={{ status_filter }}{% endif %}" class="btn btn-sm btn-outline-primary" title="Editar">
+                                <i class="fa-solid fa-pen-to-square"></i>
+                            </a>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="6" style="text-align: center; padding: 2rem;">Nenhum usuário encontrado com os filtros aplicados.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Coluna Direita: Detalhes do Usuário e Permissões (Wireframe 4.6) -->
+    <div class="card" style="border: 2px solid var(--primary-border);">
+        <div class="card-title">
+            <span><i class="fa-solid fa-id-card" style="color: var(--primary); margin-right: 8px;"></i> Detalhes do Usuário</span>
+            {% if usuario_selecionado %}
+                <a href="{% url 'alternar_status_usuario' usuario_selecionado.id %}" class="btn btn-sm {% if usuario_selecionado.is_active %}btn-danger{% else %}btn-success{% endif %}">
+                    {% if usuario_selecionado.is_active %}<i class="fa-solid fa-user-xmark"></i> Desativar{% else %}<i class="fa-solid fa-user-check"></i> Ativar{% endif %}
+                </a>
+            {% endif %}
+        </div>
+
+        <form method="post" action="{% url 'salvar_usuario' %}" id="form-usuario">
+            {% csrf_token %}
+            <input type="hidden" name="user_id" id="id_user_id" value="{{ usuario_selecionado.id|default:'' }}">
+
+            <div class="form-grid-2">
+                <div class="form-group">
+                    <label class="form-label required" for="id_username">Login / Usuário</label>
+                    <input type="text" name="username" id="id_username" class="form-control" value="{{ usuario_selecionado.username|default:'' }}" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="id_password">Senha (Deixe em branco para manter)</label>
+                    <input type="password" name="password" id="id_password" class="form-control" placeholder="••••••••">
+                </div>
+            </div>
+
+            <div class="form-grid-2">
+                <div class="form-group">
+                    <label class="form-label required" for="id_first_name">Nome</label>
+                    <input type="text" name="first_name" id="id_first_name" class="form-control" value="{{ usuario_selecionado.first_name|default:'' }}" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label required" for="id_last_name">Sobrenome</label>
+                    <input type="text" name="last_name" id="id_last_name" class="form-control" value="{{ usuario_selecionado.last_name|default:'' }}" required>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="id_email">E-mail</label>
+                <input type="email" name="email" id="id_email" class="form-control" value="{{ usuario_selecionado.email|default:'' }}">
+            </div>
+
+            <div class="form-grid-3">
+                <div class="form-group">
+                    <label class="form-label" for="id_cargo">Cargo / Perfil</label>
+                    <input type="text" name="cargo" id="id_cargo" class="form-control" value="{{ usuario_selecionado.perfil.cargo|default:'Analista de Crédito' }}">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="id_setor">Setor</label>
+                    <input type="text" name="setor" id="id_setor" class="form-control" value="{{ usuario_selecionado.perfil.setor|default:'Crédito' }}">
+                </div>
+                <div class="form-group">
+                    <label class="form-label required" for="id_nivel_votacao">Nível Votação (1-4)</label>
+                    <select name="nivel_votacao" id="id_nivel_votacao" class="form-control">
+                        <option value="1" {% if usuario_selecionado.perfil.nivel_votacao_autorizado == 1 %}selected{% endif %}>Nível 1 - Gestor de conta</option>
+                        <option value="2" {% if usuario_selecionado.perfil.nivel_votacao_autorizado == 2 %}selected{% endif %}>Nível 2 - Gerência de agência</option>
+                        <option value="3" {% if usuario_selecionado.perfil.nivel_votacao_autorizado == 3 %}selected{% endif %}>Nível 3 - Análise técnica</option>
+                        <option value="4" {% if usuario_selecionado.perfil.nivel_votacao_autorizado == 4 %}selected{% endif %}>Nível 4 - Diretoria</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Permissões por Módulo (Checkboxes - Wireframe 4.6) -->
+            <div style="border-top: 1px solid var(--border-color); padding-top: 1rem; margin-top: 0.5rem;">
+                <label class="form-label" style="color: var(--primary); font-size: 0.88rem;">Permissões por Módulo do Sistema</label>
+                <div style="display: flex; flex-direction: column; gap: 0.5rem; font-size: 0.85rem; margin-top: 0.5rem;">
+                    <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                        <input type="checkbox" name="pode_cadastrar_proposta" {% if not usuario_selecionado or usuario_selecionado.perfil.pode_cadastrar_proposta %}checked{% endif %}>
+                        <span>Cadastro de Proposta</span>
+                    </label>
+                    <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                        <input type="checkbox" name="pode_analisar_proposta" {% if not usuario_selecionado or usuario_selecionado.perfil.pode_analisar_proposta %}checked{% endif %}>
+                        <span>Análise de Proposta e Registro de Votos</span>
+                    </label>
+                    <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                        <input type="checkbox" name="pode_consultar_historico" {% if not usuario_selecionado or usuario_selecionado.perfil.pode_consultar_historico %}checked{% endif %}>
+                        <span>Histórico de Análises e Propostas</span>
+                    </label>
+                    <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                        <input type="checkbox" name="pode_gerenciar_parametros" {% if usuario_selecionado.perfil.pode_gerenciar_parametros %}checked{% endif %}>
+                        <span>Gerenciamento de Parâmetros e Regras de Risco</span>
+                    </label>
+                    <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                        <input type="checkbox" name="pode_gerenciar_instituicao" {% if usuario_selecionado.perfil.pode_gerenciar_instituicao %}checked{% endif %}>
+                        <span>Agências</span>
+                    </label>
+                    <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                        <input type="checkbox" name="pode_gerenciar_usuarios" {% if usuario_selecionado.perfil.pode_gerenciar_usuarios %}checked{% endif %}>
+                        <span>Gestão de Usuários e Permissões</span>
+                    </label>
+                    <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; margin-top: 4px;">
+                        <input type="checkbox" name="is_active" {% if not usuario_selecionado or usuario_selecionado.is_active %}checked{% endif %}>
+                        <strong style="color: var(--success-text);">Usuário Ativo no Sistema</strong>
+                    </label>
+                </div>
+            </div>
+
+            <!-- Agências Vinculadas -->
+            <div style="border-top: 1px solid var(--border-color); padding-top: 1rem; margin-top: 1rem;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
+                    <label class="form-label" style="color: var(--primary); font-size: 0.88rem; margin-bottom: 0;">Agências com Acesso Autorizado</label>
+                    <div style="display: flex; gap: 0.4rem;">
+                        <button type="button" class="btn btn-sm btn-secondary" style="padding: 0.2rem 0.55rem; font-size: 0.74rem;" onclick="marcarTodasAgencias(true)">
+                            <i class="fa-solid fa-check-double"></i> Marcar tudo
+                        </button>
+                        <button type="button" class="btn btn-sm btn-secondary" style="padding: 0.2rem 0.55rem; font-size: 0.74rem;" onclick="marcarTodasAgencias(false)">
+                            <i class="fa-solid fa-square"></i> Desmarcar tudo
+                        </button>
+                    </div>
+                </div>
+
+                <div style="display: flex; flex-direction: column; gap: 0.4rem; font-size: 0.84rem; max-height: 220px; overflow-y: auto; padding: 0.5rem; background: var(--bg-subtle, #f8fafc); border-radius: var(--radius-sm, 6px); border: 1px solid var(--border-color);">
+                    {% for a in agencias %}
+                    <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 0.25rem 0.4rem; border-radius: 4px; transition: background 0.15s ease;" onmouseover="this.style.background='rgba(0,0,0,0.03)'" onmouseout="this.style.background='transparent'">
+                        <input type="checkbox" name="agencias" class="agencia-checkbox" value="{{ a.id }}" {% if usuario_selecionado and a in usuario_selecionado.perfil.agencias.all %}checked{% endif %}>
+                        <strong style="font-family: monospace; color: var(--primary);">{{ a.codigo }}</strong>
+                        <span>- {{ a.nome }}</span>
+                        {% if a.cidade %}<span style="color: var(--text-muted); font-size: 0.76rem;">({{ a.cidade }}{% if a.uf %}/{{ a.uf }}{% endif %})</span>{% endif %}
+                    </label>
+                    {% empty %}
+                    <span style="color: var(--text-muted); font-size: 0.82rem; padding: 0.5rem;">Nenhuma agência ativa encontrada.</span>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <div style="display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.5rem;">
+                <button type="submit" class="btn btn-primary" style="width: 100%;">
+                    <i class="fa-solid fa-floppy-disk"></i> Salvar Usuário e Permissões
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    function marcarTodasAgencias(marcar) {
+        const checkboxes = document.querySelectorAll('.agencia-checkbox');
+        checkboxes.forEach(cb => cb.checked = marcar);
+    }
+
+    function limparFormUsuario() {
+        document.getElementById('id_user_id').value = '';
+        document.getElementById('id_username').value = '';
+        document.getElementById('id_first_name').value = '';
+        document.getElementById('id_last_name').value = '';
+        document.getElementById('id_email').value = '';
+        document.getElementById('id_cargo').value = 'Analista de Crédito';
+        document.getElementById('id_setor').value = 'Crédito';
+        document.getElementById('id_nivel_votacao').value = '1';
+        document.getElementById('id_password').value = '';
+        marcarTodasAgencias(false);
+    }
+</script>
+{% endblock %}

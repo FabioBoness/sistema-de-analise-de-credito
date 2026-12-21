@@ -1,0 +1,273 @@
+{% extends 'base.html' %}
+{% load humanize %}
+
+{% block title %}Dashboard - Sistema de Análise e Risco de Crédito{% endblock %}
+
+{% block breadcrumbs %}
+<span>Início</span> / <strong>Dashboard</strong>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1 class="page-title">Olá, {{ request.user.first_name|default:request.user.username }}!</h1>
+        <p class="page-subtitle">
+            {% if visao_geral %}
+                Visão geral do Sistema de Análise e Risco de Crédito.
+            {% else %}
+                Exibindo propostas pendentes do seu voto e propostas em que você participou da votação.
+            {% endif %}
+        </p>
+    </div>
+    <div>
+        <a href="{% url 'proposta_create' %}" class="btn btn-primary">
+            <i class="fa-solid fa-plus"></i> Nova Proposta
+        </a>
+    </div>
+</div>
+
+<!-- Grid de Métricas Principais (KPIs) -->
+<div class="kpi-grid">
+    <div class="kpi-card">
+        <div class="kpi-icon blue">
+            <i class="fa-solid fa-file-lines"></i>
+        </div>
+        <div>
+            <div class="kpi-value">{{ total_analise }}</div>
+            <div class="kpi-label">Propostas em análise</div>
+        </div>
+    </div>
+
+    <div class="kpi-card">
+        <div class="kpi-icon green">
+            <i class="fa-solid fa-circle-check"></i>
+        </div>
+        <div>
+            <div class="kpi-value">{{ total_aprovadas }}</div>
+            <div class="kpi-label">Propostas aprovadas</div>
+        </div>
+    </div>
+
+    <div class="kpi-card">
+        <div class="kpi-icon red">
+            <i class="fa-solid fa-circle-xmark"></i>
+        </div>
+        <div>
+            <div class="kpi-value">{{ total_reprovadas }}</div>
+            <div class="kpi-label">Propostas reprovadas</div>
+        </div>
+    </div>
+
+    <div class="kpi-card">
+        <div class="kpi-icon yellow">
+            <i class="fa-solid fa-triangle-exclamation"></i>
+        </div>
+        <div>
+            <div class="kpi-value">{{ total_ressalva }}</div>
+            <div class="kpi-label">Aprovadas com ressalva</div>
+        </div>
+    </div>
+</div>
+
+<!-- Gráficos do Dashboard (Wireframe 4.1) -->
+<div class="charts-grid">
+    <!-- Card Donut: Propostas por Status -->
+    <div class="card">
+        <div class="card-title">
+            <span><i class="fa-solid fa-chart-pie" style="color: var(--primary); margin-right: 8px;"></i> Propostas por Status</span>
+        </div>
+        <div style="display: flex; align-items: center; justify-content: space-around; flex-wrap: wrap; gap: 1.5rem; padding: 1rem 0;">
+            <div style="position: relative; width: 220px; height: 220px;">
+                <canvas id="statusChart"></canvas>
+                <div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center; pointer-events: none;">
+                    <span style="font-size: 1.8rem; font-weight: 800; color: var(--text-main); line-height: 1;">{{ total_geral }}</span>
+                    <br><span style="font-size: 0.75rem; color: var(--text-muted); font-weight: 600;">Propostas</span>
+                </div>
+            </div>
+
+            <div style="min-width: 200px;">
+                <div style="display: flex; flex-direction: column; gap: 0.75rem; font-size: 0.86rem;">
+                    <div style="display: flex; align-items: center; justify-content: space-between;">
+                        <span style="display: flex; align-items: center; gap: 6px;">
+                            <span style="width: 12px; height: 12px; border-radius: 3px; background-color: #3b82f6;"></span>
+                            Em análise
+                        </span>
+                        <strong>{{ total_analise }} ({{ perc_analise }}%)</strong>
+                    </div>
+                    <div style="display: flex; align-items: center; justify-content: space-between;">
+                        <span style="display: flex; align-items: center; gap: 6px;">
+                            <span style="width: 12px; height: 12px; border-radius: 3px; background-color: #10b981;"></span>
+                            Aprovadas
+                        </span>
+                        <strong>{{ total_aprovadas }} ({{ perc_aprovadas }}%)</strong>
+                    </div>
+                    <div style="display: flex; align-items: center; justify-content: space-between;">
+                        <span style="display: flex; align-items: center; gap: 6px;">
+                            <span style="width: 12px; height: 12px; border-radius: 3px; background-color: #ef4444;"></span>
+                            Reprovadas
+                        </span>
+                        <strong>{{ total_reprovadas }} ({{ perc_reprovadas }}%)</strong>
+                    </div>
+                    <div style="display: flex; align-items: center; justify-content: space-between;">
+                        <span style="display: flex; align-items: center; gap: 6px;">
+                            <span style="width: 12px; height: 12px; border-radius: 3px; background-color: #f59e0b;"></span>
+                            Com ressalva
+                        </span>
+                        <strong>{{ total_ressalva }} ({{ perc_ressalva }}%)</strong>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Card Barras: Propostas por Linha de Crédito -->
+    <div class="card">
+        <div class="card-title">
+            <span><i class="fa-solid fa-chart-column" style="color: var(--primary); margin-right: 8px;"></i> Propostas por Linha de Crédito</span>
+        </div>
+        <div style="height: 250px; position: relative; padding-top: 0.5rem;">
+            <canvas id="linhasChart"></canvas>
+        </div>
+    </div>
+</div>
+
+<!-- Tabela de Propostas Recentes -->
+<div class="card">
+    <div class="card-title">
+        <span><i class="fa-solid fa-clock" style="color: var(--primary); margin-right: 8px;"></i> Propostas Recentes</span>
+        <a href="{% url 'proposta_historico' %}" class="btn btn-sm btn-secondary">Ver Todas</a>
+    </div>
+
+    <div class="table-responsive">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Nº Proposta</th>
+                    <th>Data</th>
+                    <th>Cliente / Proponente</th>
+                    <th>Linha de Crédito</th>
+                    <th>Valor Solicitado</th>
+                    <th>Alçada Exigida</th>
+                    <th>Status</th>
+                    <th style="text-align: right;">Ações</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for p in propostas_recentes %}
+                <tr>
+                    <td><strong>{{ p.numero_proposta }}</strong></td>
+                    <td>{{ p.data_cadastro|date:"d/m/Y H:i" }}</td>
+                    <td>
+                        <div style="font-weight: 600;">{{ p.cliente.nome }}</div>
+                        <div style="font-size: 0.75rem; color: var(--text-muted);">{{ p.cliente.cpf_cnpj }}</div>
+                    </td>
+                    <td>{{ p.operacao.linha_credito.nome|default:"-" }}</td>
+                    <td><strong>R$ {{ p.valor_solicitado|floatformat:2|intcomma }}</strong></td>
+                    <td>
+                        <span class="badge" style="background: #e2e8f0; color: #334155;">Nível {{ p.nivel_votacao_exigido }}</span>
+                        <div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 2px;">{{ p.estado_votacao.resumo_curto }}</div>
+                    </td>
+                    <td>
+                        {% if p.status == 'EM_ANALISE' %}
+                            <span class="badge badge-em-analise">Em análise</span>
+                        {% elif p.status == 'APROVADO' %}
+                            <span class="badge badge-aprovado">Aprovado</span>
+                        {% elif p.status == 'REPROVADO' %}
+                            <span class="badge badge-reprovado">Reprovado</span>
+                        {% elif p.status == 'APROVADO_COM_RESSALVA' %}
+                            <span class="badge badge-ressalva">Com ressalva</span>
+                        {% else %}
+                            <span class="badge badge-cancelada">{{ p.get_status_display }}</span>
+                        {% endif %}
+                    </td>
+                    <td style="text-align: right;">
+                        <a href="{% url 'analise_detalhe' p.id %}" class="btn btn-sm btn-primary">
+                            <i class="fa-solid fa-magnifying-glass"></i> Analisar
+                        </a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="8" style="text-align: center; padding: 2rem; color: var(--text-muted);">
+                        {% if visao_geral %}
+                            Nenhuma proposta cadastrada ainda.
+                        {% else %}
+                            Nenhuma proposta pendente do seu voto ou votada por você ainda.
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    // Gráfico Donut de Status
+    const ctxStatus = document.getElementById('statusChart').getContext('2d');
+    new Chart(ctxStatus, {
+        type: 'doughnut',
+        data: {
+            labels: ['Em análise', 'Aprovadas', 'Reprovadas', 'Com ressalva'],
+            datasets: [{
+                data: [{{ total_analise }}, {{ total_aprovadas }}, {{ total_reprovadas }}, {{ total_ressalva }}],
+                backgroundColor: ['#3b82f6', '#10b981', '#ef4444', '#f59e0b'],
+                borderWidth: 2,
+                borderColor: '#ffffff',
+                hoverOffset: 4
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '72%',
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    callbacks: {
+                        label: function(context) {
+                            return ` ${context.label}: ${context.raw} propostas`;
+                        }
+                    }
+                }
+            }
+        }
+    });
+
+    // Gráfico de Linhas de Crédito
+    const ctxLinhas = document.getElementById('linhasChart').getContext('2d');
+    new Chart(ctxLinhas, {
+        type: 'bar',
+        data: {
+            labels: {{ linhas_labels|safe }},
+            datasets: [{
+                label: 'Propostas',
+                data: {{ linhas_counts|safe }},
+                backgroundColor: ['#10b981', '#3b82f6', '#1e40af', '#94a3b8', '#8b5cf6'],
+                borderRadius: 6,
+                borderSkipped: false
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { display: false }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    ticks: { precision: 0, font: { family: 'Inter' } },
+                    grid: { color: '#f1f5f9' }
+                },
+                x: {
+                    ticks: { font: { family: 'Inter' } },
+                    grid: { display: false }
+                }
+            }
+        }
+    });
+</script>
+{% endblock %}

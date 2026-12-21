@@ -1,0 +1,124 @@
+{% extends 'base.html' %}
+{% load humanize %}
+
+{% block title %}Análise de Propostas - Sistema de Análise e Risco de Crédito{% endblock %}
+
+{% block breadcrumbs %}
+<span>Início</span> / <strong>Análise de Proposta</strong>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1 class="page-title">Análise de Proposta</h1>
+        <p class="page-subtitle">
+            {% if visao_geral %}
+                Visão geral de todas as operações para acompanhamento, pareceres e votação.
+            {% else %}
+                Exibindo apenas propostas pendentes do seu voto (Alçada até Nível {{ nivel_autorizado }}).
+            {% endif %}
+        </p>
+    </div>
+    <div>
+        <a href="{% url 'proposta_create' %}" class="btn btn-primary">
+            <i class="fa-solid fa-plus"></i> Nova Proposta
+        </a>
+    </div>
+</div>
+
+<div class="card" style="margin-bottom: 1.5rem;">
+    <form method="get" action="{% url 'analise_lista' %}">
+        <div style="display: flex; gap: 1rem; align-items: center; flex-wrap: wrap;">
+            <div style="flex: 1; min-width: 250px;">
+                <input type="text" name="q" class="form-control" placeholder="Buscar por cliente, CPF/CNPJ ou nº da proposta..." value="{{ q }}">
+            </div>
+            {% if visao_geral %}
+            <div style="width: 200px;">
+                <select name="status" class="form-control">
+                    <option value="">Todos os status</option>
+                    <option value="EM_ANALISE" {% if status_filter == 'EM_ANALISE' %}selected{% endif %}>Em análise</option>
+                    <option value="APROVADO" {% if status_filter == 'APROVADO' %}selected{% endif %}>Aprovadas</option>
+                    <option value="APROVADO_COM_RESSALVA" {% if status_filter == 'APROVADO_COM_RESSALVA' %}selected{% endif %}>Com ressalva</option>
+                    <option value="REPROVADO" {% if status_filter == 'REPROVADO' %}selected{% endif %}>Reprovadas</option>
+                </select>
+            </div>
+            {% endif %}
+            <button type="submit" class="btn btn-primary">
+                <i class="fa-solid fa-magnifying-glass"></i> Filtrar
+            </button>
+        </div>
+    </form>
+</div>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Nº Proposta</th>
+                    <th>Data Cadastro</th>
+                    <th>Cliente / Proponente</th>
+                    <th>Linha de Crédito</th>
+                    <th>Valor Solicitado</th>
+                    <th>Alçada Exigida</th>
+                    <th>Status</th>
+                    <th style="text-align: right;">Ações</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for p in propostas %}
+                <tr>
+                    <td><strong>{{ p.numero_proposta }}</strong></td>
+                    <td>{{ p.data_cadastro|date:"d/m/Y H:i" }}</td>
+                    <td>
+                        <div style="font-weight: 600;">{{ p.cliente.nome }}</div>
+                        <div style="font-size: 0.75rem; color: var(--text-muted);">{{ p.cliente.cpf_cnpj }}</div>
+                    </td>
+                    <td>
+                        <div>{{ p.operacao.linha_credito.nome|default:"-" }}</div>
+                        {% if p.operacao %}
+                        <div style="font-size: 0.74rem; color: var(--text-muted);">
+                            {{ p.operacao.get_sistema_amortizacao_display }}{% if p.operacao.indexador %} · {{ p.operacao.indexador.nome }}{% endif %}
+                        </div>
+                        {% endif %}
+                    </td>
+                    <td><strong>R$ {{ p.valor_solicitado|floatformat:2|intcomma }}</strong></td>
+                    <td>
+                        <span class="badge" style="background: #e2e8f0; color: #334155;">Nível {{ p.nivel_votacao_exigido }}</span>
+                        <div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 2px;">{{ p.estado_votacao.resumo_curto }}</div>
+                    </td>
+                    <td>
+                        {% if p.status == 'EM_ANALISE' %}
+                            <span class="badge badge-em-analise">Em análise</span>
+                        {% elif p.status == 'APROVADO' %}
+                            <span class="badge badge-aprovado">Aprovado</span>
+                        {% elif p.status == 'REPROVADO' %}
+                            <span class="badge badge-reprovado">Reprovado</span>
+                        {% elif p.status == 'APROVADO_COM_RESSALVA' %}
+                            <span class="badge badge-ressalva">Com ressalva</span>
+                        {% else %}
+                            <span class="badge badge-cancelada">{{ p.get_status_display }}</span>
+                        {% endif %}
+                    </td>
+                    <td style="text-align: right;">
+                        <a href="{% url 'analise_detalhe' p.id %}" class="btn btn-sm btn-primary">
+                            <i class="fa-solid fa-magnifying-glass-chart"></i> Analisar
+                        </a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="8" style="text-align: center; padding: 2.5rem; color: var(--text-muted);">
+                        {% if visao_geral %}
+                            Nenhuma proposta encontrada.
+                        {% else %}
+                            Nenhuma proposta pendente do seu voto no momento.
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

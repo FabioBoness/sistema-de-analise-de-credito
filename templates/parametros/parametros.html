@@ -1,0 +1,1107 @@
+{% extends 'base.html' %}
+{% load humanize l10n %}
+
+{% block title %}Gerenciamento de Parâmetros - Sistema de Análise e Risco de Crédito{% endblock %}
+
+{% block breadcrumbs %}
+<span>Início</span> / <strong>Gerenciamento de Parâmetros</strong>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1 class="page-title">Gerenciamento de Parâmetros</h1>
+        <p class="page-subtitle">Configure e mantenha os parâmetros e regras de negócio utilizados nas análises de crédito.</p>
+    </div>
+</div>
+
+<!-- Sub-Abas do Gerenciamento de Parâmetros (Wireframes 4.5.1 a 4.5.5) -->
+<div class="nav-tabs">
+    <button class="tab-btn active" data-target="subtab-linhas">
+        <i class="fa-solid fa-shapes"></i> Linhas de Crédito
+    </button>
+    <button class="tab-btn" data-target="subtab-criterios">
+        <i class="fa-solid fa-sliders"></i> Critérios de Análise
+    </button>
+    <button class="tab-btn" data-target="subtab-politicas">
+        <i class="fa-solid fa-shield-halved"></i> Políticas de Risco
+    </button>
+    <button class="tab-btn" data-target="subtab-taxas">
+        <i class="fa-solid fa-percent"></i> Taxas e Índices
+    </button>
+    <button class="tab-btn" data-target="subtab-documentacao">
+        <i class="fa-solid fa-folder-tree"></i> Documentação
+    </button>
+</div>
+
+<!-- ========================================================================= -->
+<!-- SUB-ABA 1: LINHAS DE CRÉDITO (Wireframe 4.5.1) -->
+<!-- ========================================================================= -->
+<div class="tab-pane active" id="subtab-linhas">
+    <div style="display: grid; grid-template-columns: 3fr 2fr; gap: 1.5rem;">
+        <!-- Lista de Linhas Cadastradas -->
+        <div class="card">
+            <div class="card-title">
+                <span><i class="fa-solid fa-list" style="color: var(--primary); margin-right: 8px;"></i> Linhas de Crédito Cadastradas</span>
+                <a href="javascript:void(0)" onclick="limparFormLinha()" class="btn btn-sm btn-primary">
+                    <i class="fa-solid fa-plus"></i> Nova Linha
+                </a>
+            </div>
+
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Nome da Linha</th>
+                            <th>Categoria</th>
+                            <th>Taxa (% a.m.)</th>
+                            <th>Prazo (m)</th>
+                            <th>Status</th>
+                            <th style="text-align: right;">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for l in linhas %}
+                        <tr {% if linha_selecionada and linha_selecionada.id == l.id %}style="background-color: #eff6ff;"{% endif %}>
+                            <td><strong>{{ l.nome }}</strong></td>
+                            <td>{{ l.categoria }}</td>
+                            <td>
+                                {% for p in l.parametros.all %}
+                                    {{ p.taxa_juros_minima|floatformat:2 }}%{% if p.taxa_juros_maxima is not None %} - {{ p.taxa_juros_maxima|floatformat:2 }}%{% endif %} a.m.
+                                    {% if p.indexador %}
+                                        <div style="font-size: 0.74rem; color: var(--text-muted);">{{ p.indexador.nome }}</div>
+                                    {% endif %}
+                                {% empty %}
+                                    1,50% a.m.
+                                {% endfor %}
+                            </td>
+                            <td>
+                                {% for p in l.parametros.all %}
+                                    {{ p.prazo_minimo_meses }} a {{ p.prazo_maximo_meses }} m
+                                {% empty %}
+                                    1 a 60 m
+                                {% endfor %}
+                            </td>
+                            <td>
+                                {% if l.ativa %}
+                                    <span class="badge badge-aprovado">Ativo</span>
+                                {% else %}
+                                    <span class="badge badge-cancelada">Inativo</span>
+                                {% endif %}
+                            </td>
+                            <td style="text-align: right;">
+                                <a href="?linha_id={{ l.id }}" class="btn btn-sm btn-outline-primary" title="Editar Parâmetros">
+                                    <i class="fa-solid fa-pen-to-square"></i>
+                                </a>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="6" style="text-align: center; padding: 2rem;">Nenhuma linha cadastrada.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Painel Lateral: Detalhes da Linha de Crédito -->
+        <div class="card" style="border: 2px solid var(--primary-border);">
+            <div class="card-title">
+                <span><i class="fa-solid fa-sliders" style="color: var(--primary); margin-right: 8px;"></i> Detalhes da Linha de Crédito</span>
+            </div>
+
+            <form method="post" action="{% url 'salvar_linha_credito' %}" id="form-linha-credito">
+                {% csrf_token %}
+                <input type="hidden" name="linha_id" id="id_form_linha_id" value="{{ linha_selecionada.id|default:'' }}">
+
+                <div class="form-group">
+                    <label class="form-label required" for="id_linha_nome">Nome da Linha de Crédito</label>
+                    <input type="text" name="nome" id="id_linha_nome" class="form-control" value="{{ linha_selecionada.nome|default:'' }}" required>
+                </div>
+
+                <div class="form-grid-2">
+                    <div class="form-group">
+                        <label class="form-label" for="id_linha_cat">Categoria</label>
+                        <select name="categoria" id="id_linha_cat" class="form-control">
+                            <option value="Geral" {% if linha_selecionada.categoria == 'Geral' %}selected{% endif %}>Geral</option>
+                            <option value="Empresarial" {% if linha_selecionada.categoria == 'Empresarial' %}selected{% endif %}>Empresarial</option>
+                            <option value="Rural" {% if linha_selecionada.categoria == 'Rural' %}selected{% endif %}>Crédito Rural</option>
+                            <option value="Imobiliário" {% if linha_selecionada.categoria == 'Imobiliário' %}selected{% endif %}>Imobiliário</option>
+                            <option value="Veículos" {% if linha_selecionada.categoria == 'Veículos' %}selected{% endif %}>Veículos e Máquinas</option>
+                            <option value="Pessoal" {% if linha_selecionada.categoria == 'Pessoal' %}selected{% endif %}>Pessoal / Consignado</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" for="id_linha_status">Status</label>
+                        <div style="display: flex; align-items: center; gap: 8px; margin-top: 8px;">
+                            <input type="checkbox" name="ativa" id="id_linha_status" {% if not linha_selecionada or linha_selecionada.ativa %}checked{% endif %}>
+                            <label for="id_linha_status" style="font-size: 0.88rem; cursor: pointer;">Linha Ativa</label>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="id_linha_desc">Descrição Operacional</label>
+                    <textarea name="descricao" id="id_linha_desc" class="form-control" rows="2">{{ linha_selecionada.descricao|default:'' }}</textarea>
+                </div>
+
+                <div style="border-top: 1px solid var(--border-color); padding-top: 1rem; margin-top: 1rem;">
+                    <strong style="font-size: 0.88rem; color: var(--primary); display: block; margin-bottom: 0.75rem;">Limites e Prazos</strong>
+                    <div class="form-grid-2">
+                        <div class="form-group">
+                            <label class="form-label" for="id_val_min">Valor Mín. (R$)</label>
+                            <input type="text" inputmode="numeric" name="valor_minimo" id="id_val_min" class="form-control money-mask" placeholder="R$ 0,00" value="{% if parametro_ativo and parametro_ativo.valor_minimo_operacao is not None %}{{ parametro_ativo.valor_minimo_operacao|unlocalize }}{% else %}10000{% endif %}">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="id_val_max">Valor Máx. (R$)</label>
+                            <input type="text" inputmode="numeric" name="valor_maximo" id="id_val_max" class="form-control money-mask" placeholder="R$ 0,00" value="{% if parametro_ativo and parametro_ativo.valor_maximo_operacao is not None %}{{ parametro_ativo.valor_maximo_operacao|unlocalize }}{% else %}5000000{% endif %}">
+                        </div>
+                    </div>
+                    <div class="form-grid-2">
+                        <div class="form-group">
+                            <label class="form-label" for="id_prazo_min">Prazo Mín. (m)</label>
+                            <input type="number" step="1" min="1" inputmode="numeric" name="prazo_minimo_meses" id="id_prazo_min" class="form-control integer-only" value="{% if parametro_ativo and parametro_ativo.prazo_minimo_meses is not None %}{{ parametro_ativo.prazo_minimo_meses }}{% else %}1{% endif %}">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="id_prazo_max">Prazo Máx. (m)</label>
+                            <input type="number" step="1" min="1" inputmode="numeric" name="prazo_maximo_meses" id="id_prazo_max" class="form-control integer-only" value="{% if parametro_ativo and parametro_ativo.prazo_maximo_meses is not None %}{{ parametro_ativo.prazo_maximo_meses }}{% else %}60{% endif %}">
+                        </div>
+                    </div>
+                    <div class="form-grid-2">
+                        <div class="form-group">
+                            <label class="form-label" for="id_carencia_min">Carência Mín. (m)</label>
+                            <input type="number" step="1" min="0" inputmode="numeric" name="carencia_minima_meses" id="id_carencia_min" class="form-control integer-only" value="{% if parametro_ativo and parametro_ativo.carencia_minima_meses is not None %}{{ parametro_ativo.carencia_minima_meses }}{% else %}0{% endif %}">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="id_carencia_max">Carência Máx. (m)</label>
+                            <input type="number" step="1" min="0" inputmode="numeric" name="carencia_maxima_meses" id="id_carencia_max" class="form-control integer-only" value="{% if parametro_ativo and parametro_ativo.carencia_maxima_meses is not None %}{{ parametro_ativo.carencia_maxima_meses }}{% else %}6{% endif %}">
+                        </div>
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0.75rem;">
+                        <label class="form-label">Sistemas de Amortização Aceitos</label>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem;">
+                            {% for cod, label in sistemas_amortizacao_choices %}
+                            <label for="id_sistema_{{ cod }}" style="display: flex; align-items: center; gap: 8px; padding: 0.5rem 0.7rem; border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: var(--bg-app); cursor: pointer; font-size: 0.84rem; margin: 0;">
+                                <input type="checkbox" name="sistemas_amortizacao" id="id_sistema_{{ cod }}" value="{{ cod }}" {% if parametro_ativo and cod in parametro_ativo.sistemas_amortizacao_aceitos %}checked{% endif %}>
+                                <span>{{ label }}</span>
+                            </label>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+
+                <div style="border-top: 1px solid var(--border-color); padding-top: 1rem; margin-top: 0.5rem;">
+                    <strong style="font-size: 0.88rem; color: var(--primary); display: block; margin-bottom: 0.75rem;">Taxas e Condições</strong>
+                    <div class="form-grid-2">
+                        <div class="form-group">
+                            <label class="form-label" for="id_taxa_min">Taxa Mínima (% a.m.)</label>
+                            <input type="text" inputmode="numeric" name="taxa_juros_minima" id="id_taxa_min" class="form-control rate-mask" placeholder="0,00" value="{% if parametro_ativo and parametro_ativo.taxa_juros_minima is not None %}{{ parametro_ativo.taxa_juros_minima|unlocalize }}{% else %}1.50{% endif %}">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="id_taxa_max">Taxa Máxima (% a.m.)</label>
+                            <input type="text" inputmode="numeric" name="taxa_juros_maxima" id="id_taxa_max" class="form-control rate-mask" placeholder="0,00" value="{% if parametro_ativo and parametro_ativo.taxa_juros_maxima is not None %}{{ parametro_ativo.taxa_juros_maxima|unlocalize }}{% endif %}">
+                        </div>
+                    </div>
+                    <div class="form-group" id="grupo-indexador" style="display: none;">
+                        <label class="form-label required" for="id_indexador">Indexador de Referência</label>
+                        <select name="indexador_id" id="id_indexador" class="form-control">
+                            <option value="">Selecione um indexador...</option>
+                            {% for t in taxas %}
+                                {% if t.ativo or parametro_ativo and parametro_ativo.indexador_id == t.id %}
+                                <option value="{{ t.id }}" {% if parametro_ativo and parametro_ativo.indexador_id == t.id %}selected{% endif %}>
+                                    {{ t.nome }} ({{ t.valor_atual }}% {{ t.periodicidade }})
+                                </option>
+                                {% endif %}
+                            {% endfor %}
+                        </select>
+                        {% if not taxas %}
+                        <small style="display: block; margin-top: 0.35rem; color: var(--danger); font-size: 0.78rem;">
+                            Nenhuma taxa cadastrada. Cadastre um índice na aba "Taxas e Índices".
+                        </small>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div style="display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.25rem;">
+                    <button type="submit" class="btn btn-primary" style="width: 100%;">
+                        <i class="fa-solid fa-floppy-disk"></i> Salvar Alterações
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- SUB-ABA 2: CRITÉRIOS DE ANÁLISE (Wireframe 4.5.2) -->
+<!-- ========================================================================= -->
+<div class="tab-pane" id="subtab-criterios">
+    <div class="card">
+        <div class="card-title" style="flex-wrap: wrap; gap: 1rem;">
+            <div>
+                <span><i class="fa-solid fa-scale-balanced" style="color: var(--primary); margin-right: 8px;"></i> Pesos dos Indicadores no Motor de Decisão</span>
+                {% if linha_selecionada %}
+                    <span class="badge {% if pesos_personalizados %}badge-aprovado{% else %}badge-em-analise{% endif %}" style="margin-left: 0.5rem;">
+                        {% if pesos_personalizados %}Configurado para a linha{% else %}Pesos padrão{% endif %}
+                    </span>
+                {% endif %}
+            </div>
+
+            {% if linhas %}
+            <div style="display: flex; align-items: center; gap: 0.65rem;">
+                <label for="id_criterios_linha" style="font-size: 0.82rem; font-weight: 600; color: var(--text-muted); white-space: nowrap;">Linha de Crédito:</label>
+                <select id="id_criterios_linha" class="form-control" style="min-width: 240px; padding: 0.45rem 0.75rem;">
+                    {% for l in linhas %}
+                    <option value="{{ l.id }}" {% if linha_selecionada and linha_selecionada.id == l.id %}selected{% endif %}>
+                        {{ l.nome }} ({{ l.categoria }}){% if not l.ativa %} - Inativa{% endif %}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            {% endif %}
+        </div>
+
+        {% if linha_selecionada %}
+        <form method="post" action="{% url 'salvar_pesos_indicadores' %}" id="form-pesos-indicadores">
+            {% csrf_token %}
+            <input type="hidden" name="linha_id" value="{{ linha_selecionada.id }}">
+
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Indicador / Fator</th>
+                            <th style="width: 250px;">Sentido da Análise</th>
+                            <th style="width: 170px;">Peso no Cálculo (%)</th>
+                            <th style="width: 120px;">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in pesos_config %}
+                        <tr>
+                            <td><strong>{{ item.nome }}</strong></td>
+                            <td>
+                                <select name="sentido_{{ item.codigo }}" id="id_sentido_{{ item.codigo }}" class="form-control peso-indicador-sentido" data-default-sentido="{{ item.sentido_padrao }}" style="padding: 0.45rem 0.65rem; font-size: 0.84rem;">
+                                    {% for cod_s, label_s in sentido_choices %}
+                                    <option value="{{ cod_s }}" {% if item.sentido == cod_s %}selected{% endif %}>{{ label_s }}</option>
+                                    {% endfor %}
+                                </select>
+                            </td>
+                            <td>
+                                <div style="display: flex; align-items: center; gap: 6px;">
+                                    <input
+                                        type="number"
+                                        step="0.01"
+                                        min="0"
+                                        max="100"
+                                        name="peso_{{ item.codigo }}"
+                                        id="id_peso_{{ item.codigo }}"
+                                        class="form-control peso-indicador-input"
+                                        data-codigo="{{ item.codigo }}"
+                                        data-default-peso="{{ item.peso_padrao_percentual|unlocalize }}"
+                                        value="{{ item.peso_percentual|unlocalize }}"
+                                        style="padding: 0.45rem 0.65rem; font-weight: 600;"
+                                        {% if not item.ativo %}disabled{% endif %}
+                                    >
+                                    <span style="font-weight: 600; color: var(--text-muted);">%</span>
+                                </div>
+                            </td>
+                            <td>
+                                <label for="id_ativo_{{ item.codigo }}" style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 0.84rem; margin: 0;">
+                                    <input
+                                        type="checkbox"
+                                        name="ativo_{{ item.codigo }}"
+                                        id="id_ativo_{{ item.codigo }}"
+                                        class="peso-indicador-ativo"
+                                        data-codigo="{{ item.codigo }}"
+                                        {% if item.ativo %}checked{% endif %}
+                                    >
+                                    <span class="peso-status-text">{% if item.ativo %}Ativo{% else %}Inativo{% endif %}</span>
+                                </label>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--border-color);">
+                <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+                    <span style="font-size: 0.86rem; color: var(--text-muted);">Total dos pesos ativos:</span>
+                    <span id="soma-pesos-badge" class="badge {% if pesos_total_percentual == 100 %}badge-aprovado{% else %}badge-reprovado{% endif %}" style="font-size: 0.84rem;">
+                        <span id="soma-pesos-valor">{{ pesos_total_percentual|floatformat:2 }}</span>%
+                    </span>
+                    <small id="soma-pesos-aviso" style="font-size: 0.8rem; color: var(--text-muted);">
+                        A soma dos indicadores ativos deve totalizar exatamente 100%.
+                    </small>
+                </div>
+
+                <div style="display: flex; align-items: center; gap: 0.75rem;">
+                    <button type="button" class="btn btn-secondary" onclick="restaurarPesosPadrao()">
+                        <i class="fa-solid fa-rotate-left"></i> Restaurar Padrão
+                    </button>
+                    <button type="submit" class="btn btn-primary" id="btn-salvar-pesos">
+                        <i class="fa-solid fa-floppy-disk"></i> Salvar Pesos da Linha
+                    </button>
+                </div>
+            </div>
+        </form>
+        {% else %}
+        <div style="text-align: center; padding: 2rem; color: var(--text-muted);">
+            Nenhuma linha de crédito cadastrada. Cadastre uma linha na aba <strong>Linhas de Crédito</strong> para configurar os pesos dos indicadores.
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- SUB-ABA 3: POLÍTICAS DE RISCO & ALÇADAS (Wireframe 4.5.3) -->
+<!-- ========================================================================= -->
+<div class="tab-pane" id="subtab-politicas">
+    <div style="display: grid; grid-template-columns: 3fr 2fr; gap: 1.5rem; margin-bottom: 1.5rem;">
+        <!-- Regras de Alçada de Votação (Níveis 1 a 4) -->
+        <div class="card">
+            <div class="card-title" style="flex-wrap: wrap; gap: 0.75rem;">
+                <span><i class="fa-solid fa-sitemap" style="color: var(--primary); margin-right: 8px;"></i> Regras de Alçada de Votação</span>
+
+                {% if linhas %}
+                <div style="display: flex; align-items: center; gap: 0.65rem; flex-wrap: wrap;">
+                    <select id="id_politicas_linha" class="form-control" style="min-width: 210px; padding: 0.4rem 0.75rem; font-size: 0.84rem;">
+                        {% for l in linhas %}
+                        <option value="{{ l.id }}" {% if linha_selecionada and linha_selecionada.id == l.id %}selected{% endif %}>
+                            {{ l.nome }} ({{ l.categoria }}){% if not l.ativa %} - Inativa{% endif %}
+                        </option>
+                        {% endfor %}
+                    </select>
+                    <a href="javascript:void(0)" onclick="limparFormAlcada()" class="btn btn-sm btn-primary">
+                        <i class="fa-solid fa-plus"></i> Nova Regra
+                    </a>
+                </div>
+                {% endif %}
+            </div>
+
+            {% if linha_selecionada %}
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Condição / Parâmetros Decisórios</th>
+                            <th>Faixa de Valor</th>
+                            <th>Alçada Exigida</th>
+                            <th>Status</th>
+                            <th style="text-align: right;">Ações</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in regras %}
+                        <tr {% if regra_selecionada and regra_selecionada.id == r.id %}style="background-color: #eff6ff;"{% endif %}>
+                            <td>
+                                <strong>{{ r.descricao|default:"Regra de Alçada" }}</strong>
+                                <div style="display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; font-size: 0.74rem;">
+                                    {% if r.endividamento_minimo is not None or r.endividamento_maximo is not None %}
+                                    <span class="badge badge-em-analise" style="font-size: 0.68rem; text-transform: none;">
+                                        Endiv.:
+                                        {% if r.endividamento_minimo is not None and r.endividamento_maximo is not None %}
+                                            {{ r.endividamento_minimo|floatformat:0 }}% a {{ r.endividamento_maximo|floatformat:0 }}%
+                                        {% elif r.endividamento_minimo is not None %}
+                                            ≥ {{ r.endividamento_minimo|floatformat:0 }}%
+                                        {% else %}
+                                            ≤ {{ r.endividamento_maximo|floatformat:0 }}%
+                                        {% endif %}
+                                    </span>
+                                    {% endif %}
+
+                                    {% if r.get_riscos_display_list %}
+                                    <span class="badge badge-ressalva" style="font-size: 0.68rem; text-transform: none;">
+                                        Risco: {{ r.get_riscos_display_list|join:", " }}
+                                    </span>
+                                    {% endif %}
+
+                                    {% if r.cobertura_garantia_minima is not None or r.cobertura_garantia_maxima is not None %}
+                                    <span class="badge badge-aprovado" style="font-size: 0.68rem; text-transform: none;">
+                                        Cob. Real:
+                                        {% if r.cobertura_garantia_minima is not None and r.cobertura_garantia_maxima is not None %}
+                                            {{ r.cobertura_garantia_minima|floatformat:0 }}% a {{ r.cobertura_garantia_maxima|floatformat:0 }}%
+                                        {% elif r.cobertura_garantia_minima is not None %}
+                                            ≥ {{ r.cobertura_garantia_minima|floatformat:0 }}%
+                                        {% else %}
+                                            ≤ {{ r.cobertura_garantia_maxima|floatformat:0 }}%
+                                        {% endif %}
+                                    </span>
+                                    {% endif %}
+
+                                    {% if r.get_tipos_garantia_display_list %}
+                                    <span class="badge badge-cancelada" style="font-size: 0.68rem; text-transform: none;">
+                                        Garantia: {{ r.get_tipos_garantia_display_list|join:", " }}
+                                    </span>
+                                    {% endif %}
+                                </div>
+                            </td>
+                            <td style="white-space: nowrap;">
+                                {% if r.valor_maximo is not None %}
+                                    R$ {{ r.valor_minimo|floatformat:2|intcomma }} a R$ {{ r.valor_maximo|floatformat:2|intcomma }}
+                                {% else %}
+                                    A partir de R$ {{ r.valor_minimo|floatformat:2|intcomma }}
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if r.niveis_exigidos == 1 %}
+                                    <span class="badge" style="background: #eff6ff; color: #1e40af;">{{ r.get_nivel_badge_label }}</span>
+                                {% elif r.niveis_exigidos == 2 %}
+                                    <span class="badge" style="background: #e0f2fe; color: #0369a1;">{{ r.get_nivel_badge_label }}</span>
+                                {% elif r.niveis_exigidos == 3 %}
+                                    <span class="badge" style="background: #fef3c7; color: #92400e;">{{ r.get_nivel_badge_label }}</span>
+                                {% else %}
+                                    <span class="badge" style="background: #fee2e2; color: #991b1b;">{{ r.get_nivel_badge_label }}</span>
+                                {% endif %}
+                                <div style="font-size: 0.74rem; color: var(--text-muted); margin-top: 2px;">{{ r.get_aprovador_final }}</div>
+                            </td>
+                            <td>
+                                {% if r.ativo %}
+                                    <span class="badge badge-aprovado">Ativo</span>
+                                {% else %}
+                                    <span class="badge badge-cancelada">Inativo</span>
+                                {% endif %}
+                            </td>
+                            <td style="text-align: right; white-space: nowrap;">
+                                <a href="?linha_id={{ linha_selecionada.id }}&regra_id={{ r.id }}#politicas" class="btn btn-sm btn-outline-primary" title="Editar Regra">
+                                    <i class="fa-solid fa-pen-to-square"></i>
+                                </a>
+                                <form method="post" action="{% url 'excluir_regra_alcada' r.id %}" style="display: inline;" onsubmit="return confirm('Deseja realmente excluir esta regra de alçada?');">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-sm btn-danger" title="Excluir Regra">
+                                        <i class="fa-solid fa-trash"></i>
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="5" style="text-align: center; padding: 2rem; color: var(--text-muted);">
+                                Nenhuma regra de alçada cadastrada para <strong>{{ linha_selecionada.nome }}</strong>.<br>
+                                <small>Enquanto não houver regras específicas, o motor aplicará a alçada padrão do sistema.</small>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div style="text-align: center; padding: 2rem; color: var(--text-muted);">
+                Nenhuma linha de crédito cadastrada. Cadastre uma linha na aba <strong>Linhas de Crédito</strong> para configurar regras de alçada.
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- Painel Lateral: Cadastro/Edição de Regra de Alçada -->
+        <div class="card" style="border: 2px solid var(--primary-border);">
+            <div class="card-title">
+                <span id="titulo-form-alcada">
+                    <i class="fa-solid fa-sliders" style="color: var(--primary); margin-right: 8px;"></i>
+                    {% if regra_selecionada %}Editar Regra de Alçada{% else %}Nova Regra de Alçada{% endif %}
+                </span>
+            </div>
+
+            {% if linha_selecionada %}
+            <form method="post" action="{% url 'salvar_regra_alcada' %}" id="form-regra-alcada">
+                {% csrf_token %}
+                <input type="hidden" name="linha_id" value="{{ linha_selecionada.id }}">
+                <input type="hidden" name="regra_id" id="id_regra_id" value="{{ regra_selecionada.id|default:'' }}">
+
+                <div class="form-group">
+                    <label class="form-label" for="id_regra_desc">Condição / Descrição da Regra</label>
+                    <input type="text" name="descricao" id="id_regra_desc" class="form-control" placeholder="Ex: Alto endividamento ou risco elevado" value="{{ regra_selecionada.descricao|default:'' }}">
+                </div>
+
+                <div class="form-grid-2">
+                    <div class="form-group">
+                        <label class="form-label required" for="id_regra_nivel">Nível de Votação Exigido</label>
+                        <select name="niveis_exigidos" id="id_regra_nivel" class="form-control" required>
+                            {% for cod_n, label_n in niveis_votacao_choices %}
+                            <option value="{{ cod_n }}" {% if regra_selecionada and regra_selecionada.niveis_exigidos == cod_n %}selected{% endif %}>{{ label_n }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="id_regra_ativo">Status</label>
+                        <div style="display: flex; align-items: center; gap: 8px; margin-top: 8px;">
+                            <input type="checkbox" name="ativo" id="id_regra_ativo" {% if not regra_selecionada or regra_selecionada.ativo %}checked{% endif %}>
+                            <label for="id_regra_ativo" style="font-size: 0.88rem; cursor: pointer;">Regra Ativa</label>
+                        </div>
+                    </div>
+                </div>
+
+                <div style="border-top: 1px solid var(--border-color); padding-top: 0.85rem; margin-top: 0.5rem;">
+                    <strong style="font-size: 0.84rem; color: var(--primary); display: block; margin-bottom: 0.65rem;">Faixa de Valor da Operação (R$)</strong>
+                    <div class="form-grid-2">
+                        <div class="form-group">
+                            <label class="form-label" for="id_regra_val_min">Valor Mín. (R$)</label>
+                            <input type="text" inputmode="numeric" name="valor_minimo" id="id_regra_val_min" class="form-control money-mask" placeholder="R$ 0,00" value="{% if regra_selecionada and regra_selecionada.valor_minimo is not None %}{{ regra_selecionada.valor_minimo|unlocalize }}{% else %}0{% endif %}">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="id_regra_val_max">Valor Máx. (R$)</label>
+                            <input type="text" inputmode="numeric" name="valor_maximo" id="id_regra_val_max" class="form-control money-mask" placeholder="Sem limite" value="{% if regra_selecionada and regra_selecionada.valor_maximo is not None %}{{ regra_selecionada.valor_maximo|unlocalize }}{% endif %}">
+                        </div>
+                    </div>
+                </div>
+
+                <div style="border-top: 1px solid var(--border-color); padding-top: 0.85rem; margin-top: 0.25rem;">
+                    <strong style="font-size: 0.84rem; color: var(--primary); display: block; margin-bottom: 0.65rem;">Índice de Endividamento e Garantia Real (%)</strong>
+                    <div class="form-grid-2">
+                        <div class="form-group">
+                            <label class="form-label" for="id_regra_endiv_min">Endividamento Mín. (%)</label>
+                            <input type="number" step="0.01" min="0" name="endividamento_minimo" id="id_regra_endiv_min" class="form-control" placeholder="Qualquer" value="{% if regra_selecionada and regra_selecionada.endividamento_minimo is not None %}{{ regra_selecionada.endividamento_minimo|unlocalize }}{% endif %}">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="id_regra_endiv_max">Endividamento Máx. (%)</label>
+                            <input type="number" step="0.01" min="0" name="endividamento_maximo" id="id_regra_endiv_max" class="form-control" placeholder="Qualquer" value="{% if regra_selecionada and regra_selecionada.endividamento_maximo is not None %}{{ regra_selecionada.endividamento_maximo|unlocalize }}{% endif %}">
+                        </div>
+                    </div>
+                    <div class="form-grid-2">
+                        <div class="form-group">
+                            <label class="form-label" for="id_regra_cob_min">Cobertura Real Mín. (%)</label>
+                            <input type="number" step="0.01" min="0" name="cobertura_garantia_minima" id="id_regra_cob_min" class="form-control" placeholder="Qualquer" value="{% if regra_selecionada and regra_selecionada.cobertura_garantia_minima is not None %}{{ regra_selecionada.cobertura_garantia_minima|unlocalize }}{% endif %}">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="id_regra_cob_max">Cobertura Real Máx. (%)</label>
+                            <input type="number" step="0.01" min="0" name="cobertura_garantia_maxima" id="id_regra_cob_max" class="form-control" placeholder="Qualquer" value="{% if regra_selecionada and regra_selecionada.cobertura_garantia_maxima is not None %}{{ regra_selecionada.cobertura_garantia_maxima|unlocalize }}{% endif %}">
+                        </div>
+                    </div>
+                </div>
+
+                <div style="border-top: 1px solid var(--border-color); padding-top: 0.85rem; margin-top: 0.25rem;">
+                    <div class="form-group" style="margin-bottom: 0.85rem;">
+                        <label class="form-label">Risco do Proponente <small style="font-weight: 400; color: var(--text-muted);">(deixe desmarcado para qualquer)</small></label>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.45rem;">
+                            {% for cod_r, label_r in risco_proponente_choices %}
+                            <label for="id_regra_risco_{{ cod_r }}" style="display: flex; align-items: center; gap: 8px; padding: 0.45rem 0.65rem; border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: var(--bg-app); cursor: pointer; font-size: 0.8rem; margin: 0;">
+                                <input type="checkbox" name="riscos_proponente" id="id_regra_risco_{{ cod_r }}" value="{{ cod_r }}" {% if regra_selecionada and cod_r in regra_selecionada.riscos_proponente %}checked{% elif regra_selecionada and not regra_selecionada.riscos_proponente and regra_selecionada.rating == cod_r %}checked{% endif %}>
+                                <span>{{ label_r }}</span>
+                            </label>
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    <div class="form-group" style="margin-bottom: 0.75rem;">
+                        <label class="form-label">Tipo de Garantia <small style="font-weight: 400; color: var(--text-muted);">(deixe desmarcado para qualquer)</small></label>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.45rem;">
+                            {% for cod_g, label_g in tipo_garantia_choices %}
+                            <label for="id_regra_garantia_{{ forloop.counter }}" style="display: flex; align-items: center; gap: 8px; padding: 0.45rem 0.65rem; border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: var(--bg-app); cursor: pointer; font-size: 0.78rem; margin: 0;">
+                                <input type="checkbox" name="tipos_garantia" id="id_regra_garantia_{{ forloop.counter }}" value="{{ cod_g }}" {% if regra_selecionada and cod_g in regra_selecionada.tipos_garantia %}checked{% endif %}>
+                                <span>{{ label_g }}</span>
+                            </label>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+
+                <div style="display: flex; gap: 0.5rem; margin-top: 1rem;">
+                    <button type="submit" class="btn btn-primary" style="width: 100%;">
+                        <i class="fa-solid fa-floppy-disk"></i> Salvar Regra de Alçada
+                    </button>
+                </div>
+            </form>
+            {% else %}
+            <p style="font-size: 0.86rem; color: var(--text-muted);">Selecione ou cadastre uma linha de crédito primeiro.</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Travas Automáticas -->
+    <div class="card">
+        <div class="card-title">
+            <span><i class="fa-solid fa-lock" style="color: var(--primary); margin-right: 8px;"></i> Restrições Automáticas</span>
+        </div>
+
+        <div class="form-grid-2" style="font-size: 0.86rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); padding-bottom: 0.5rem;">
+                <span>Cliente com Inadimplência Interna</span>
+                <span class="badge badge-reprovado">Reprovação Imediata</span>
+            </div>
+            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); padding-bottom: 0.5rem;">
+                <span>Protestos / SCR últimos 12 meses</span>
+                <span class="badge badge-ressalva">Ressalva Obrigatória</span>
+            </div>
+            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); padding-bottom: 0.5rem;">
+                <span>Ações Judiciais Executivas</span>
+                <span class="badge badge-ressalva">Alçada Nível 3+</span>
+            </div>
+            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); padding-bottom: 0.5rem;">
+                <span>Cobertura Garantia &lt; 50%</span>
+                <span class="badge badge-ressalva">Exigir Avalista</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- SUB-ABA 4: TAXAS E ÍNDICES (Wireframe 4.5.4) -->
+<!-- ========================================================================= -->
+<div class="tab-pane" id="subtab-taxas">
+    <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 1.5rem;">
+        <div class="card">
+            <div class="card-title">
+                <span><i class="fa-solid fa-chart-line" style="color: var(--primary); margin-right: 8px;"></i> Taxas e Índices de Mercado Cadastrados</span>
+            </div>
+
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Nome</th>
+                            <th>Tipo</th>
+                            <th>Fonte</th>
+                            <th>Último Valor</th>
+                            <th>Periodicidade</th>
+                            <th>Data Atualização</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for t in taxas %}
+                        <tr>
+                            <td><strong>{{ t.nome }}</strong></td>
+                            <td>{{ t.tipo }}</td>
+                            <td>{{ t.fonte }}</td>
+                            <td><strong style="color: var(--primary);">{{ t.valor_atual }}%</strong></td>
+                            <td>{{ t.periodicidade }}</td>
+                            <td>{{ t.data_atualizacao|date:"d/m/Y" }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="6" style="text-align: center; padding: 2rem;">Nenhuma taxa cadastrada.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Atualizar Taxa -->
+        <div class="card">
+            <div class="card-title">
+                <span><i class="fa-solid fa-pen" style="color: var(--primary); margin-right: 8px;"></i> Atualizar Taxa / Índice</span>
+            </div>
+
+            <form method="post" action="{% url 'salvar_taxa_mercado' %}">
+                {% csrf_token %}
+                <div class="form-group">
+                    <label class="form-label required" for="id_taxa_select">Taxa / Índice</label>
+                    <select name="nome" id="id_taxa_select" class="form-control" required>
+                        <option value="CDI">CDI</option>
+                        <option value="Selic">Selic</option>
+                        <option value="IPCA">IPCA</option>
+                        <option value="TR">TR</option>
+                        <option value="TJLP">TJLP</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label required" for="id_taxa_val">Novo Valor (%)</label>
+                    <input type="number" step="0.0001" name="valor" id="id_taxa_val" class="form-control" placeholder="Ex: 13.15" required>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="id_taxa_per">Periodicidade</label>
+                    <select name="periodicidade" id="id_taxa_per" class="form-control">
+                        <option value="a.a.">ao ano (a.a.)</option>
+                        <option value="a.m.">ao mês (a.m.)</option>
+                    </select>
+                </div>
+
+                <button type="submit" class="btn btn-primary" style="width: 100%;">
+                    <i class="fa-solid fa-rotate"></i> Atualizar Índice
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- SUB-ABA 5: DOCUMENTAÇÃO (Wireframe 4.5.5) -->
+<!-- ========================================================================= -->
+<div class="tab-pane" id="subtab-documentacao">
+    <div style="display: grid; grid-template-columns: 3fr 2fr; gap: 1.5rem;">
+        <!-- Regras de Documentação por Linha -->
+        <div class="card">
+            <div class="card-title" style="flex-wrap: wrap; gap: 0.75rem;">
+                <div>
+                    <span><i class="fa-solid fa-folder-tree" style="color: var(--primary); margin-right: 8px;"></i> Regras de Documentação por Linha</span>
+                    {% if linha_selecionada %}
+                    <div style="display: inline-flex; gap: 6px; margin-left: 0.5rem;">
+                        <span class="badge badge-aprovado" id="badge-docs-obrigatorios">{{ docs_obrigatorios_count }} Obrigatório(s)</span>
+                        <span class="badge badge-em-analise" id="badge-docs-opcionais">{{ docs_opcionais_count }} Opcional(is)</span>
+                    </div>
+                    {% endif %}
+                </div>
+
+                {% if linhas %}
+                <div style="display: flex; align-items: center; gap: 0.65rem;">
+                    <label for="id_doc_linha" style="font-size: 0.82rem; font-weight: 600; color: var(--text-muted); white-space: nowrap;">Linha de Crédito:</label>
+                    <select id="id_doc_linha" class="form-control" style="min-width: 220px; padding: 0.4rem 0.75rem; font-size: 0.84rem;">
+                        {% for l in linhas %}
+                        <option value="{{ l.id }}" {% if linha_selecionada and linha_selecionada.id == l.id %}selected{% endif %}>
+                            {{ l.nome }} ({{ l.categoria }}){% if not l.ativa %} - Inativa{% endif %}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                {% endif %}
+            </div>
+
+            {% if linha_selecionada %}
+            <form method="post" action="{% url 'salvar_documentacao_linha' %}" id="form-documentacao-linha">
+                {% csrf_token %}
+                <input type="hidden" name="linha_id" value="{{ linha_selecionada.id }}">
+
+                <div class="table-responsive">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Documento</th>
+                                <th style="width: 120px;">Tipo</th>
+                                <th style="width: 165px;">Validade Recomendada</th>
+                                <th style="width: 175px;">Exigência na Linha</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in documentacao_config %}
+                            <tr>
+                                <td><strong>{{ item.documento.nome }}</strong></td>
+                                <td><span class="badge badge-cancelada" style="text-transform: none;">{{ item.documento.categoria }}</span></td>
+                                <td>
+                                    <input
+                                        type="text"
+                                        name="validade_{{ item.documento.id }}"
+                                        class="form-control"
+                                        value="{{ item.validade }}"
+                                        placeholder="Ex: 30 dias"
+                                        style="padding: 0.4rem 0.6rem; font-size: 0.82rem;"
+                                    >
+                                </td>
+                                <td>
+                                    <select
+                                        name="exigencia_{{ item.documento.id }}"
+                                        class="form-control doc-exigencia-select"
+                                        style="padding: 0.4rem 0.6rem; font-size: 0.82rem; font-weight: 600;"
+                                    >
+                                        <option value="NAO_EXIGIDO" {% if item.exigencia == 'NAO_EXIGIDO' %}selected{% endif %}>Não exigido</option>
+                                        <option value="OBRIGATORIO" {% if item.exigencia == 'OBRIGATORIO' %}selected{% endif %}>Obrigatório</option>
+                                        <option value="OPCIONAL" {% if item.exigencia == 'OPCIONAL' %}selected{% endif %}>Opcional</option>
+                                    </select>
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="4" style="text-align: center; padding: 2rem; color: var(--text-muted);">
+                                    Nenhum tipo de documento cadastrado. Use o painel ao lado para cadastrar o primeiro tipo de documento.
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                {% if documentacao_config %}
+                <div style="display: flex; justify-content: flex-end; margin-top: 1.25rem;">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fa-solid fa-floppy-disk"></i> Salvar Documentação da Linha
+                    </button>
+                </div>
+                {% endif %}
+            </form>
+            {% else %}
+            <div style="text-align: center; padding: 2rem; color: var(--text-muted);">
+                Nenhuma linha de crédito cadastrada. Cadastre uma linha na aba <strong>Linhas de Crédito</strong> para definir a documentação.
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- Painel Lateral: Cadastrar Novo Tipo de Documento -->
+        <div style="display: flex; flex-direction: column; gap: 1.5rem;">
+            <div class="card" style="border: 2px solid var(--primary-border);">
+                <div class="card-title">
+                    <span><i class="fa-solid fa-file-circle-plus" style="color: var(--primary); margin-right: 8px;"></i> Novo Tipo de Documento</span>
+                </div>
+
+                <form method="post" action="{% url 'salvar_tipo_documento' %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="linha_id" value="{{ linha_selecionada.id|default:'' }}">
+
+                    <div class="form-group">
+                        <label class="form-label required" for="id_doc_nome">Nome do Documento</label>
+                        <input type="text" name="nome" id="id_doc_nome" class="form-control" placeholder="Ex: CAF / DAP, Laudo Agronômico, Faturamento" required>
+                    </div>
+
+                    <div class="form-grid-2">
+                        <div class="form-group">
+                            <label class="form-label" for="id_doc_categoria">Tipo / Categoria</label>
+                            <select name="categoria" id="id_doc_categoria" class="form-control">
+                                {% for cod_c, label_c in categoria_documento_choices %}
+                                <option value="{{ cod_c }}">{{ label_c }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label" for="id_doc_validade">Validade Recomendada</label>
+                            <input type="text" name="validade_recomendada" id="id_doc_validade" class="form-control" placeholder="Ex: 30 dias, 12 meses">
+                        </div>
+                    </div>
+
+                    {% if linha_selecionada %}
+                    <div class="form-group">
+                        <label class="form-label" for="id_doc_aplicar">Vincular imediatamente à linha "{{ linha_selecionada.nome }}"</label>
+                        <select name="aplicar_na_linha" id="id_doc_aplicar" class="form-control">
+                            <option value="">Apenas cadastrar no catálogo</option>
+                            <option value="OBRIGATORIO">Vincular como Obrigatório</option>
+                            <option value="OPCIONAL">Vincular como Opcional</option>
+                        </select>
+                    </div>
+                    {% endif %}
+
+                    <button type="submit" class="btn btn-primary" style="width: 100%;">
+                        <i class="fa-solid fa-plus"></i> Cadastrar Tipo de Documento
+                    </button>
+                </form>
+            </div>
+
+            <!-- Catálogo de Tipos Cadastrados -->
+            <div class="card">
+                <div class="card-title">
+                    <span><i class="fa-solid fa-list-check" style="color: var(--primary); margin-right: 8px;"></i> Tipos de Documento Cadastrados ({{ tipos_documento|length }})</span>
+                </div>
+
+                <div style="display: flex; flex-direction: column; gap: 0.5rem; max-height: 280px; overflow-y: auto;">
+                    {% for doc in tipos_documento %}
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; padding: 0.5rem 0.65rem; border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: var(--bg-app); font-size: 0.82rem;">
+                        <div>
+                            <strong>{{ doc.nome }}</strong>
+                            <div style="font-size: 0.72rem; color: var(--text-muted);">{{ doc.categoria }}{% if doc.validade_recomendada %} · Validade: {{ doc.validade_recomendada }}{% endif %}</div>
+                        </div>
+                        <form method="post" action="{% url 'excluir_tipo_documento' doc.id %}" style="display: inline;" onsubmit="return confirm('Remover este tipo de documento do catálogo e de todas as linhas?');">
+                            {% csrf_token %}
+                            <input type="hidden" name="linha_id" value="{{ linha_selecionada.id|default:'' }}">
+                            <button type="submit" class="btn btn-sm btn-danger" title="Excluir Tipo de Documento">
+                                <i class="fa-solid fa-trash"></i>
+                            </button>
+                        </form>
+                    </div>
+                    {% empty %}
+                    <div style="text-align: center; padding: 1rem; color: var(--text-muted); font-size: 0.84rem;">
+                        Nenhum tipo cadastrado.
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    function atualizarVisibilidadeIndexador() {
+        const sacPos = document.getElementById('id_sistema_SAC_POS');
+        const spv = document.getElementById('id_sistema_SPV');
+        const grupoIndexador = document.getElementById('grupo-indexador');
+        const selectIndexador = document.getElementById('id_indexador');
+
+        if (!grupoIndexador || !selectIndexador) return;
+
+        const exigeIndexador = (sacPos && sacPos.checked) || (spv && spv.checked);
+        if (exigeIndexador) {
+            grupoIndexador.style.display = 'block';
+            selectIndexador.required = true;
+        } else {
+            grupoIndexador.style.display = 'none';
+            selectIndexador.required = false;
+            selectIndexador.value = '';
+        }
+    }
+
+    function limparFormLinha() {
+        document.getElementById('id_form_linha_id').value = '';
+        document.getElementById('id_linha_nome').value = '';
+        document.getElementById('id_linha_cat').value = 'Geral';
+        document.getElementById('id_linha_status').checked = true;
+        document.getElementById('id_linha_desc').value = '';
+        if (window.setMoneyInputValue) {
+            window.setMoneyInputValue(document.getElementById('id_val_min'), 10000);
+            window.setMoneyInputValue(document.getElementById('id_val_max'), 1000000);
+        } else {
+            document.getElementById('id_val_min').value = '10000';
+            document.getElementById('id_val_max').value = '1000000';
+        }
+        document.getElementById('id_prazo_min').value = '1';
+        document.getElementById('id_prazo_max').value = '60';
+        document.getElementById('id_carencia_min').value = '0';
+        document.getElementById('id_carencia_max').value = '6';
+        document.querySelectorAll('input[name="sistemas_amortizacao"]').forEach(cb => cb.checked = false);
+        document.getElementById('id_taxa_min').value = '1,50';
+        document.getElementById('id_taxa_max').value = '';
+        document.getElementById('id_indexador').value = '';
+        atualizarVisibilidadeIndexador();
+        document.getElementById('id_linha_nome').focus();
+    }
+
+    function atualizarSomaPesos() {
+        const inputs = document.querySelectorAll('.peso-indicador-input');
+        const badge = document.getElementById('soma-pesos-badge');
+        const valorSpan = document.getElementById('soma-pesos-valor');
+        const btnSalvar = document.getElementById('btn-salvar-pesos');
+        if (!inputs.length || !badge || !valorSpan) return;
+
+        let soma = 0;
+        inputs.forEach(input => {
+            const codigo = input.getAttribute('data-codigo');
+            const checkbox = document.getElementById(`id_ativo_${codigo}`);
+            const ativo = checkbox ? checkbox.checked : true;
+            input.disabled = !ativo;
+
+            const statusText = checkbox ? checkbox.parentElement.querySelector('.peso-status-text') : null;
+            if (statusText) {
+                statusText.textContent = ativo ? 'Ativo' : 'Inativo';
+            }
+
+            if (ativo) {
+                const val = parseFloat((input.value || '0').replace(',', '.'));
+                if (!isNaN(val)) {
+                    soma += val;
+                }
+            }
+        });
+
+        const somaArredondada = Math.round(soma * 100) / 100;
+        valorSpan.textContent = somaArredondada.toFixed(2).replace('.', ',');
+
+        const valido = Math.abs(somaArredondada - 100) < 0.001;
+        badge.classList.remove('badge-aprovado', 'badge-reprovado');
+        badge.classList.add(valido ? 'badge-aprovado' : 'badge-reprovado');
+        if (btnSalvar) {
+            btnSalvar.disabled = !valido;
+        }
+    }
+
+    function restaurarPesosPadrao() {
+        document.querySelectorAll('.peso-indicador-input').forEach(input => {
+            const codigo = input.getAttribute('data-codigo');
+            const checkbox = document.getElementById(`id_ativo_${codigo}`);
+            const selectSentido = document.getElementById(`id_sentido_${codigo}`);
+            if (checkbox) checkbox.checked = true;
+            input.disabled = false;
+            input.value = input.getAttribute('data-default-peso');
+            if (selectSentido) {
+                selectSentido.value = selectSentido.getAttribute('data-default-sentido');
+            }
+        });
+        atualizarSomaPesos();
+    }
+
+    document.querySelectorAll('input[name="sistemas_amortizacao"]').forEach(cb => {
+        cb.addEventListener('change', atualizarVisibilidadeIndexador);
+    });
+    atualizarVisibilidadeIndexador();
+
+    document.querySelectorAll('.peso-indicador-input').forEach(input => {
+        input.addEventListener('input', atualizarSomaPesos);
+    });
+    document.querySelectorAll('.peso-indicador-ativo').forEach(cb => {
+        cb.addEventListener('change', atualizarSomaPesos);
+    });
+    atualizarSomaPesos();
+
+    function limparFormAlcada() {
+        const form = document.getElementById('form-regra-alcada');
+        if (!form) return;
+        document.getElementById('id_regra_id').value = '';
+        document.getElementById('id_regra_desc').value = '';
+        document.getElementById('id_regra_nivel').value = '1';
+        document.getElementById('id_regra_ativo').checked = true;
+        if (window.setMoneyInputValue) {
+            window.setMoneyInputValue(document.getElementById('id_regra_val_min'), 0);
+            window.setMoneyInputValue(document.getElementById('id_regra_val_max'), '');
+        } else {
+            document.getElementById('id_regra_val_min').value = '0';
+            document.getElementById('id_regra_val_max').value = '';
+        }
+        document.getElementById('id_regra_endiv_min').value = '';
+        document.getElementById('id_regra_endiv_max').value = '';
+        document.getElementById('id_regra_cob_min').value = '';
+        document.getElementById('id_regra_cob_max').value = '';
+        form.querySelectorAll('input[name="riscos_proponente"]').forEach(cb => cb.checked = false);
+        form.querySelectorAll('input[name="tipos_garantia"]').forEach(cb => cb.checked = false);
+        const titulo = document.getElementById('titulo-form-alcada');
+        if (titulo) {
+            titulo.innerHTML = '<i class="fa-solid fa-sliders" style="color: var(--primary); margin-right: 8px;"></i> Nova Regra de Alçada';
+        }
+        document.getElementById('id_regra_desc').focus();
+    }
+
+    const selectCriteriosLinha = document.getElementById('id_criterios_linha');
+    if (selectCriteriosLinha) {
+        selectCriteriosLinha.addEventListener('change', function () {
+            window.location.href = `?linha_id=${this.value}#criterios`;
+        });
+    }
+
+    const selectPoliticasLinha = document.getElementById('id_politicas_linha');
+    if (selectPoliticasLinha) {
+        selectPoliticasLinha.addEventListener('change', function () {
+            window.location.href = `?linha_id=${this.value}#politicas`;
+        });
+    }
+
+    const selectDocLinha = document.getElementById('id_doc_linha');
+    if (selectDocLinha) {
+        selectDocLinha.addEventListener('change', function () {
+            window.location.href = `?linha_id=${this.value}#documentacao`;
+        });
+    }
+
+    function atualizarContadoresDocumentacao() {
+        const selects = document.querySelectorAll('.doc-exigencia-select');
+        const badgeObrig = document.getElementById('badge-docs-obrigatorios');
+        const badgeOpc = document.getElementById('badge-docs-opcionais');
+        if (!selects.length || !badgeObrig || !badgeOpc) return;
+
+        let obrig = 0;
+        let opc = 0;
+        selects.forEach(sel => {
+            if (sel.value === 'OBRIGATORIO') {
+                obrig += 1;
+                sel.style.borderColor = 'var(--success)';
+                sel.style.color = 'var(--success-text)';
+                sel.style.backgroundColor = 'var(--success-bg)';
+            } else if (sel.value === 'OPCIONAL') {
+                opc += 1;
+                sel.style.borderColor = 'var(--info)';
+                sel.style.color = 'var(--info-text)';
+                sel.style.backgroundColor = 'var(--info-bg)';
+            } else {
+                sel.style.borderColor = 'var(--border-color)';
+                sel.style.color = 'var(--text-muted)';
+                sel.style.backgroundColor = '#fff';
+            }
+        });
+        badgeObrig.textContent = `${obrig} Obrigatório(s)`;
+        badgeOpc.textContent = `${opc} Opcional(is)`;
+    }
+
+    document.querySelectorAll('.doc-exigencia-select').forEach(sel => {
+        sel.addEventListener('change', atualizarContadoresDocumentacao);
+    });
+    atualizarContadoresDocumentacao();
+
+    document.addEventListener('DOMContentLoaded', () => {
+        if (window.location.hash) {
+            const hash = window.location.hash.substring(1);
+            const targetBtn = document.querySelector(`.tab-btn[data-target="subtab-${hash}"]`);
+            if (targetBtn) {
+                targetBtn.click();
+            }
+        }
+    });
+</script>
+{% endblock %}

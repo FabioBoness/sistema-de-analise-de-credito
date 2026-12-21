@@ -1,0 +1,725 @@
+{% extends 'base.html' %}
+
+{% block title %}Cadastro de Proposta - Sistema de Análise e Risco de Crédito{% endblock %}
+
+{% block breadcrumbs %}
+<span>Início</span> / <strong>Cadastro de Proposta</strong>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1 class="page-title">Cadastro de Proposta</h1>
+        <p class="page-subtitle">Preencha as informações para submissão e análise automatizada de crédito.</p>
+    </div>
+</div>
+
+<form method="post" enctype="multipart/form-data" id="form-cadastro-proposta">
+    {% csrf_token %}
+    <input type="hidden" name="cliente_id" id="id_cliente" value="{{ form_data.cliente_id|default:'' }}">
+
+    <div style="display: flex; flex-direction: column; gap: 1.5rem;">
+        <!-- Seção 1: Dados do Cliente -->
+        <div class="card">
+            <div class="card-title">
+                <span>
+                    <span style="display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: var(--primary); color: #fff; font-size: 0.8rem; margin-right: 8px;">1</span>
+                    Dados do Cliente
+                </span>
+                <span id="cliente-score-badge" class="badge badge-em-analise" style="display: none;"></span>
+            </div>
+
+            <div class="form-grid-2">
+                <div class="form-group">
+                    <label class="form-label required" for="id_cliente_nome">Nome do Cliente / Razão Social</label>
+                    <div style="display: flex; gap: 6px;">
+                        <input type="text" name="nome_cliente" id="id_cliente_nome" class="form-control" placeholder="Clique na lupa para buscar o proponente..." value="{{ form_data.nome_cliente|default:'' }}" readonly required style="background: var(--bg-subtle); cursor: default;">
+                        <button type="button" id="btn-buscar-cliente" class="btn btn-primary btn-sm" title="Pesquisar cliente cadastrado" style="white-space: nowrap;">
+                            <i class="fa-solid fa-magnifying-glass"></i> Buscar
+                        </button>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label required" for="id_cliente_cpf">CPF / CNPJ</label>
+                    <input type="text" name="cpf_cnpj" id="id_cliente_cpf" class="form-control" placeholder="Preenchido pela busca" value="{{ form_data.cpf_cnpj|default:'' }}" readonly required style="background: var(--bg-subtle); cursor: default;">
+                </div>
+            </div>
+
+            <div style="border-top: 1px solid var(--border-color); padding-top: 1rem; margin-top: 0.5rem;">
+                <strong style="font-size: 0.88rem; color: var(--primary); display: block; margin-bottom: 0.85rem;">Dados Financeiros do Proponente</strong>
+                <div class="form-grid-4">
+                    <div class="form-group">
+                        <label class="form-label required" for="id_renda_mensal">Receita Bruta Mensal (R$)</label>
+                        <input type="text" inputmode="numeric" name="renda_mensal" id="id_renda_mensal" class="form-control money-mask" placeholder="R$ 0,00" value="{{ form_data.renda_mensal|default:'' }}" readonly required style="background: var(--bg-subtle); cursor: default;">
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label required" for="id_despesa_mensal">Despesa Mensal (R$)</label>
+                        <input type="text" inputmode="numeric" name="despesa_mensal" id="id_despesa_mensal" class="form-control money-mask" placeholder="R$ 0,00" value="{{ form_data.despesa_mensal|default:'' }}" readonly required style="background: var(--bg-subtle); cursor: default;">
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label required" for="id_patrimonio_total">Patrimônio Líquido Total (R$)</label>
+                        <input type="text" inputmode="numeric" name="patrimonio_total" id="id_patrimonio_total" class="form-control money-mask" placeholder="R$ 0,00" value="{{ form_data.patrimonio_total|default:'' }}" readonly required style="background: var(--bg-subtle); cursor: default;">
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label required" for="id_endividamento_atual">Endividamento Atual (R$)</label>
+                        <input type="text" inputmode="numeric" name="endividamento_atual" id="id_endividamento_atual" class="form-control money-mask" placeholder="R$ 0,00" value="{{ form_data.endividamento_atual|default:'' }}" readonly required style="background: var(--bg-subtle); cursor: default;">
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Seção 2: Dados da Proposta -->
+        <div class="card">
+            <div class="card-title">
+                <span>
+                    <span style="display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: var(--primary); color: #fff; font-size: 0.8rem; margin-right: 8px;">2</span>
+                    Dados da Proposta
+                </span>
+            </div>
+
+            <!-- Resumo dinâmico dos parâmetros da linha selecionada -->
+            <div id="linha-parametros-resumo" style="display: none; margin-bottom: 1.25rem; padding: 0.85rem 1rem; border-radius: var(--radius-md); background: var(--primary-light); border: 1px solid var(--primary-border); font-size: 0.82rem; color: var(--text-main);"></div>
+
+            <div class="form-grid-4">
+                <div class="form-group">
+                    <label class="form-label required" for="id_linha_credito">Linha de Crédito</label>
+                    <select name="linha_credito_id" id="id_linha_credito" class="form-control" required>
+                        <option value="">Selecione uma linha...</option>
+                        {% for l in linhas_credito %}
+                            <option value="{{ l.id }}" {% if form_data.linha_credito_id == l.id|stringformat:"s" %}selected{% endif %}>{{ l.nome }} ({{ l.categoria }})</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label required" for="id_valor_solicitado">Valor Solicitado (R$)</label>
+                    <input type="text" inputmode="numeric" name="valor_solicitado" id="id_valor_solicitado" class="form-control money-mask" placeholder="R$ 0,00" value="{{ form_data.valor_solicitado|default:'' }}" required>
+                    <small id="hint-valor" style="font-size: 0.74rem; color: var(--text-muted);"></small>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label required" for="id_prazo_meses">Prazo (Meses)</label>
+                    <input type="number" step="1" min="1" inputmode="numeric" name="prazo_meses" id="id_prazo_meses" class="form-control integer-only" placeholder="Informe o prazo" value="{{ form_data.prazo_meses|default:'' }}" required>
+                    <small id="hint-prazo" style="font-size: 0.74rem; color: var(--text-muted);"></small>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="id_carencia_meses">Carência (Meses)</label>
+                    <input type="number" step="1" min="0" inputmode="numeric" name="carencia_meses" id="id_carencia_meses" class="form-control integer-only" placeholder="0" value="{{ form_data.carencia_meses|default:'' }}">
+                    <small id="hint-carencia" style="font-size: 0.74rem; color: var(--text-muted);"></small>
+                </div>
+            </div>
+
+            <div class="form-grid-2">
+                <div class="form-group">
+                    <label class="form-label required" for="id_taxa_juros">Taxa de Juros (% a.m.)</label>
+                    <input type="text" inputmode="numeric" name="taxa_juros" id="id_taxa_juros" class="form-control rate-mask" placeholder="0,00" value="{{ form_data.taxa_juros|default:'' }}" required>
+                    <small id="hint-taxa" style="font-size: 0.74rem; color: var(--text-muted);"></small>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label required" for="id_sistema">Sistema de Amortização</label>
+                    <select name="sistema_amortizacao" id="id_sistema" class="form-control" data-selected="{{ form_data.sistema_amortizacao|default:'' }}" required>
+                        <option value="">Selecione um sistema...</option>
+                        {% for cod, label in sistemas_amortizacao_choices %}
+                            <option value="{{ cod }}" {% if form_data.sistema_amortizacao == cod %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            <!-- Indexador de Referência (exibido automaticamente para SAC Pós-fixado e SPV) -->
+            <div class="form-group" id="grupo-indexador-proposta" style="display: none;">
+                <label class="form-label">Indexador de Referência Aplicado pela Linha</label>
+                <input type="text" id="id_indexador_proposta_info" class="form-control" readonly style="background: var(--bg-subtle); font-weight: 600; color: var(--primary);">
+            </div>
+        </div>
+
+        <!-- Seção 3: Garantias da Operação -->
+        <div class="card">
+            <div class="card-title">
+                <span>
+                    <span style="display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: var(--primary); color: #fff; font-size: 0.8rem; margin-right: 8px;">3</span>
+                    Garantias da Operação
+                </span>
+            </div>
+
+            <div class="form-grid-2">
+                <div class="form-group">
+                    <label class="form-label" for="id_tipo_garantia">Tipo de Garantia</label>
+                    <select name="tipo_garantia" id="id_tipo_garantia" class="form-control">
+                        <option value="">Sem garantia / Selecione se houver...</option>
+                        {% for cod_g, label_g in tipos_garantia_choices %}
+                            <option value="{{ cod_g }}" {% if form_data.tipo_garantia == cod_g %}selected{% endif %}>{{ label_g }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="id_valor_garantia">Valor da Garantia (R$)</label>
+                    <input type="text" inputmode="numeric" name="valor_garantia" id="id_valor_garantia" class="form-control money-mask" placeholder="R$ 0,00" value="{{ form_data.valor_garantia|default:'' }}">
+                </div>
+            </div>
+        </div>
+
+        <!-- Seção 4: Documentação -->
+        <div class="card">
+            <div class="card-title">
+                <span>
+                    <span style="display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: var(--primary); color: #fff; font-size: 0.8rem; margin-right: 8px;">4</span>
+                    Documentação Anexa
+                </span>
+                <span id="docs-linha-badge" class="badge badge-em-analise" style="display: none;"></span>
+            </div>
+
+            <div id="documentacao-dinamica-container" class="form-grid-3">
+                <div class="form-group">
+                    <label class="form-label" for="id_doc_identidade">Documento de Identidade / Contrato Social</label>
+                    <input type="file" name="documento_identidade" id="id_doc_identidade" class="form-control">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="id_doc_renda">Comprovante de Renda / Balanço Patrimonial</label>
+                    <input type="file" name="comprovante_renda" id="id_doc_renda" class="form-control">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="id_doc_certidao">Certidão Negativa de Débitos</label>
+                    <input type="file" name="certidao_negativa" id="id_doc_certidao" class="form-control">
+                </div>
+            </div>
+        </div>
+
+        <!-- Seção 5: Parecer do Proponente -->
+        <div class="card">
+            <div class="card-title">
+                <span>
+                    <span style="display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: var(--primary); color: #fff; font-size: 0.8rem; margin-right: 8px;">5</span>
+                    Parecer do Proponente
+                </span>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="id_parecer_proponente">Informações e Parecer sobre a Proposta</label>
+                <textarea name="parecer_proponente" id="id_parecer_proponente" class="form-control" rows="8" style="resize: none; overflow-y: auto;" placeholder="Descreva a finalidade dos recursos, contexto da operação, justificativa, referências comerciais e demais informações relevantes sobre a proposta...">{{ form_data.parecer_proponente|default:'' }}</textarea>
+            </div>
+        </div>
+
+        <!-- Botões de Ação -->
+        <div style="display: flex; justify-content: flex-end; gap: 1rem; margin-top: 1rem; margin-bottom: 2rem;">
+            <button type="reset" class="btn btn-secondary">Limpar</button>
+            <a href="{% url 'dashboard' %}" class="btn btn-secondary">Cancelar</a>
+            <button type="submit" class="btn btn-primary" style="padding: 0.75rem 2rem;">
+                <i class="fa-solid fa-cloud-arrow-up"></i> Salvar Proposta e Submeter à Análise
+            </button>
+        </div>
+    </div>
+</form>
+
+{{ linhas_config|json_script:"linhas-config-data" }}
+
+<!-- Modal Flutuante de Busca de Cliente -->
+<div id="modal-buscar-cliente" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); z-index: 1000; align-items: center; justify-content: center; padding: 1rem;">
+    <div style="background: #ffffff; border-radius: var(--radius-lg); box-shadow: var(--shadow-xl); width: 100%; max-width: 660px; max-height: 85vh; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--border-color);">
+        <div style="display: flex; align-items: center; justify-content: space-between; padding: 1.1rem 1.4rem; border-bottom: 1px solid var(--border-color); background: var(--bg-app);">
+            <div style="display: flex; align-items: center; gap: 0.6rem; font-weight: 700; font-size: 1rem; color: var(--text-main);">
+                <i class="fa-solid fa-magnifying-glass" style="color: var(--primary);"></i>
+                <span>Buscar Cliente Cadastrado</span>
+            </div>
+            <button type="button" id="btn-fechar-modal-cliente" class="btn btn-sm btn-secondary" title="Fechar" style="padding: 0.3rem 0.6rem;">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+
+        <div style="padding: 1.25rem 1.4rem; border-bottom: 1px solid var(--border-color);">
+            <div style="display: flex; gap: 0.5rem;">
+                <input
+                    type="text"
+                    id="input-modal-busca-cliente"
+                    class="form-control"
+                    placeholder="Digite parte do nome ou o CPF/CNPJ completo..."
+                    autocomplete="off"
+                >
+                <button type="button" id="btn-modal-executar-busca" class="btn btn-primary" style="white-space: nowrap;">
+                    <i class="fa-solid fa-magnifying-glass"></i> Buscar
+                </button>
+            </div>
+            <small style="display: block; margin-top: 0.45rem; font-size: 0.76rem; color: var(--text-muted);">
+                Busca por <strong>nome</strong> aceita parte do nome. Busca por <strong>CPF (11 dígitos)</strong> ou <strong>CNPJ (14 dígitos)</strong> exige o número completo (com ou sem <code>.</code>, <code>-</code> ou <code>/</code>).
+            </small>
+        </div>
+
+        <div id="modal-busca-resultados" style="padding: 1rem 1.4rem; overflow-y: auto; flex: 1; min-height: 180px;">
+            <div style="text-align: center; padding: 2rem 1rem; color: var(--text-muted); font-size: 0.86rem;">
+                Informe o nome ou o CPF/CNPJ completo do cliente e clique em <strong>Buscar</strong>.
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    (function () {
+        const configEl = document.getElementById('linhas-config-data');
+        const linhasConfig = configEl ? JSON.parse(configEl.textContent) : {};
+
+        const selectLinha = document.getElementById('id_linha_credito');
+        const inputValor = document.getElementById('id_valor_solicitado');
+        const inputPrazo = document.getElementById('id_prazo_meses');
+        const inputCarencia = document.getElementById('id_carencia_meses');
+        const inputTaxa = document.getElementById('id_taxa_juros');
+        const selectSistema = document.getElementById('id_sistema');
+
+        const resumoBox = document.getElementById('linha-parametros-resumo');
+        const hintValor = document.getElementById('hint-valor');
+        const hintPrazo = document.getElementById('hint-prazo');
+        const hintCarencia = document.getElementById('hint-carencia');
+        const hintTaxa = document.getElementById('hint-taxa');
+        const grupoIndexador = document.getElementById('grupo-indexador-proposta');
+        const inputIndexadorInfo = document.getElementById('id_indexador_proposta_info');
+        const docsContainer = document.getElementById('documentacao-dinamica-container');
+        const docsBadge = document.getElementById('docs-linha-badge');
+        const docsFallbackHtml = docsContainer ? docsContainer.innerHTML : '';
+
+        function formatBRL(v) {
+            return Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        }
+
+        function atualizarIndexadorProposta(cfg) {
+            if (!grupoIndexador || !inputIndexadorInfo || !cfg) {
+                if (grupoIndexador) grupoIndexador.style.display = 'none';
+                return;
+            }
+            const sistemaAtual = selectSistema.value;
+            const exige = (cfg.sistemas_exigem_indexador || []).includes(sistemaAtual);
+            if (exige && cfg.indexador) {
+                inputIndexadorInfo.value = `${cfg.indexador.nome} (${cfg.indexador.valor_atual.toFixed(4).replace('.', ',')}% ${cfg.indexador.periodicidade})`;
+                grupoIndexador.style.display = 'block';
+            } else if (exige) {
+                inputIndexadorInfo.value = 'Atenção: nenhum indexador cadastrado para esta linha em Parâmetros.';
+                grupoIndexador.style.display = 'block';
+            } else {
+                grupoIndexador.style.display = 'none';
+            }
+        }
+
+        function renderizarDocumentacao(cfg) {
+            if (!docsContainer) return;
+            const docs = (cfg && cfg.documentos) ? cfg.documentos : [];
+            if (!docs.length) {
+                docsContainer.innerHTML = docsFallbackHtml;
+                if (docsBadge) docsBadge.style.display = 'none';
+                return;
+            }
+
+            let obrigCount = 0;
+            let opcCount = 0;
+            docsContainer.innerHTML = '';
+
+            docs.forEach(doc => {
+                if (doc.obrigatorio) obrigCount += 1;
+                else opcCount += 1;
+
+                const group = document.createElement('div');
+                group.className = 'form-group';
+
+                const label = document.createElement('label');
+                label.className = 'form-label' + (doc.obrigatorio ? ' required' : '');
+                label.setAttribute('for', `id_doc_tipo_${doc.tipo_id}`);
+                label.innerHTML = `${doc.nome} ` + (
+                    doc.obrigatorio
+                        ? '<span class="badge badge-aprovado" style="font-size: 0.65rem; margin-left: 4px;">Obrigatório</span>'
+                        : '<span class="badge badge-em-analise" style="font-size: 0.65rem; margin-left: 4px;">Opcional</span>'
+                );
+
+                const input = document.createElement('input');
+                input.type = 'file';
+                input.name = `doc_tipo_${doc.tipo_id}`;
+                input.id = `id_doc_tipo_${doc.tipo_id}`;
+                input.className = 'form-control';
+                if (doc.obrigatorio) {
+                    input.required = true;
+                }
+
+                const hint = document.createElement('small');
+                hint.style.fontSize = '0.73rem';
+                hint.style.color = 'var(--text-muted)';
+                hint.textContent = doc.categoria + (doc.validade ? ` · Validade: ${doc.validade}` : '');
+
+                group.appendChild(label);
+                group.appendChild(input);
+                group.appendChild(hint);
+                docsContainer.appendChild(group);
+            });
+
+            if (docsBadge) {
+                docsBadge.textContent = `${obrigCount} Obrigatório(s) · ${opcCount} Opcional(is)`;
+                docsBadge.style.display = 'inline-flex';
+            }
+        }
+
+        function aplicarParametrosLinha(isInitialLoad) {
+            const linhaId = selectLinha ? selectLinha.value : '';
+            const cfg = linhasConfig[linhaId];
+
+            if (!cfg) {
+                if (resumoBox) resumoBox.style.display = 'none';
+                if (hintValor) hintValor.textContent = '';
+                if (hintPrazo) hintPrazo.textContent = '';
+                if (hintCarencia) hintCarencia.textContent = '';
+                if (hintTaxa) hintTaxa.textContent = '';
+                if (grupoIndexador) grupoIndexador.style.display = 'none';
+                renderizarDocumentacao(null);
+                return;
+            }
+
+            // Limites de Valor (usando data-min/data-max para compatibilidade com máscara R$)
+            if (cfg.valor_minimo !== null) inputValor.dataset.min = cfg.valor_minimo;
+            else delete inputValor.dataset.min;
+            if (cfg.valor_maximo !== null) inputValor.dataset.max = cfg.valor_maximo;
+            else delete inputValor.dataset.max;
+            hintValor.textContent = cfg.valor_maximo !== null
+                ? `De ${formatBRL(cfg.valor_minimo)} até ${formatBRL(cfg.valor_maximo)}`
+                : `A partir de ${formatBRL(cfg.valor_minimo)}`;
+            validarValorSolicitado();
+
+            // Limites de Prazo
+            inputPrazo.min = cfg.prazo_minimo || 1;
+            if (cfg.prazo_maximo !== null) inputPrazo.max = cfg.prazo_maximo;
+            else inputPrazo.removeAttribute('max');
+            hintPrazo.textContent = cfg.prazo_maximo !== null
+                ? `De ${cfg.prazo_minimo} a ${cfg.prazo_maximo} meses`
+                : `Mínimo ${cfg.prazo_minimo} meses`;
+
+            // Limites de Carência
+            inputCarencia.min = cfg.carencia_minima || 0;
+            if (cfg.carencia_maxima !== null) inputCarencia.max = cfg.carencia_maxima;
+            else inputCarencia.removeAttribute('max');
+            hintCarencia.textContent = cfg.carencia_maxima !== null
+                ? `De ${cfg.carencia_minima} a ${cfg.carencia_maxima} meses`
+                : `Mínimo ${cfg.carencia_minima} meses`;
+
+            // Limites de Taxa (usando data-min/data-max para compatibilidade com máscara decimal com vírgula)
+            inputTaxa.dataset.min = cfg.taxa_minima;
+            if (cfg.taxa_maxima !== null) inputTaxa.dataset.max = cfg.taxa_maxima;
+            else delete inputTaxa.dataset.max;
+            hintTaxa.textContent = cfg.taxa_maxima !== null
+                ? `De ${cfg.taxa_minima.toFixed(2).replace('.', ',')}% até ${cfg.taxa_maxima.toFixed(2).replace('.', ',')}% a.m.`
+                : `A partir de ${cfg.taxa_minima.toFixed(2).replace('.', ',')}% a.m.`;
+            validarTaxaJuros();
+
+            // Sistemas de Amortização Aceitos (sem pré-seleção automática)
+            const valorPreSelecionado = isInitialLoad
+                ? (selectSistema.getAttribute('data-selected') || '')
+                : selectSistema.value;
+            selectSistema.innerHTML = '';
+            const placeholderOpt = document.createElement('option');
+            placeholderOpt.value = '';
+            placeholderOpt.textContent = 'Selecione um sistema...';
+            selectSistema.appendChild(placeholderOpt);
+            (cfg.sistemas_amortizacao || []).forEach(s => {
+                const opt = document.createElement('option');
+                opt.value = s.codigo;
+                opt.textContent = s.label;
+                if (s.codigo === valorPreSelecionado) {
+                    opt.selected = true;
+                }
+                selectSistema.appendChild(opt);
+            });
+
+            // Resumo visual
+            const taxaTxt = cfg.taxa_maxima !== null
+                ? `${cfg.taxa_minima.toFixed(2)}% a ${cfg.taxa_maxima.toFixed(2)}% a.m.`
+                : `mín. ${cfg.taxa_minima.toFixed(2)}% a.m.`;
+            const idxTxt = cfg.indexador
+                ? ` · <strong>Indexador:</strong> ${cfg.indexador.nome} (${cfg.indexador.valor_atual}% ${cfg.indexador.periodicidade})`
+                : '';
+            resumoBox.innerHTML =
+                `<strong><i class="fa-solid fa-circle-info"></i> Parâmetros da Linha (${cfg.nome} - ${cfg.categoria}):</strong> ` +
+                `Valor ${formatBRL(cfg.valor_minimo)} a ${cfg.valor_maximo !== null ? formatBRL(cfg.valor_maximo) : 'ilimitado'} · ` +
+                `Prazo ${cfg.prazo_minimo} a ${cfg.prazo_maximo || '∞'}m · ` +
+                `Carência ${cfg.carencia_minima} a ${cfg.carencia_maxima !== null ? cfg.carencia_maxima : '∞'}m · ` +
+                `Taxa ${taxaTxt}${idxTxt}`;
+            resumoBox.style.display = 'block';
+
+            atualizarIndexadorProposta(cfg);
+            renderizarDocumentacao(cfg);
+        }
+
+        function validarValorSolicitado() {
+            if (!inputValor) return;
+            inputValor.setCustomValidity('');
+            if (!inputValor.value.trim()) return;
+            const num = window.parseMoneyBRL ? window.parseMoneyBRL(inputValor.value) : parseFloat(inputValor.value);
+            if (isNaN(num)) return;
+            if (inputValor.dataset.min !== undefined && num < parseFloat(inputValor.dataset.min)) {
+                inputValor.setCustomValidity(`O valor mínimo para esta linha é ${formatBRL(inputValor.dataset.min)}.`);
+            } else if (inputValor.dataset.max !== undefined && num > parseFloat(inputValor.dataset.max)) {
+                inputValor.setCustomValidity(`O valor máximo para esta linha é ${formatBRL(inputValor.dataset.max)}.`);
+            }
+        }
+
+        function validarTaxaJuros() {
+            if (!inputTaxa) return;
+            inputTaxa.setCustomValidity('');
+            if (!inputTaxa.value.trim()) return;
+            const num = window.parseRateBRL ? window.parseRateBRL(inputTaxa.value) : parseFloat(inputTaxa.value.replace(',', '.'));
+            if (isNaN(num)) return;
+            if (inputTaxa.dataset.min !== undefined && num < parseFloat(inputTaxa.dataset.min)) {
+                inputTaxa.setCustomValidity(`A taxa mínima para esta linha é ${parseFloat(inputTaxa.dataset.min).toFixed(2).replace('.', ',')}% a.m.`);
+            } else if (inputTaxa.dataset.max !== undefined && num > parseFloat(inputTaxa.dataset.max)) {
+                inputTaxa.setCustomValidity(`A taxa máxima para esta linha é ${parseFloat(inputTaxa.dataset.max).toFixed(2).replace('.', ',')}% a.m.`);
+            }
+        }
+
+        if (inputValor) {
+            inputValor.addEventListener('input', validarValorSolicitado);
+            inputValor.addEventListener('blur', validarValorSolicitado);
+        }
+        if (inputTaxa) {
+            inputTaxa.addEventListener('input', validarTaxaJuros);
+            inputTaxa.addEventListener('blur', validarTaxaJuros);
+        }
+
+        if (selectLinha) {
+            selectLinha.addEventListener('change', () => aplicarParametrosLinha(false));
+        }
+        if (selectSistema) {
+            selectSistema.addEventListener('change', () => {
+                const cfg = linhasConfig[selectLinha ? selectLinha.value : ''];
+                atualizarIndexadorProposta(cfg);
+            });
+        }
+
+        if (selectLinha && selectLinha.value) {
+            aplicarParametrosLinha(true);
+        }
+
+        // =========================================================================
+        // MODAL FLUTUANTE DE BUSCA DE CLIENTE
+        // =========================================================================
+        const btnAbrirModalCliente = document.getElementById('btn-buscar-cliente');
+        const modalCliente = document.getElementById('modal-buscar-cliente');
+        const btnFecharModalCliente = document.getElementById('btn-fechar-modal-cliente');
+        const inputModalBusca = document.getElementById('input-modal-busca-cliente');
+        const btnExecutarBusca = document.getElementById('btn-modal-executar-busca');
+        const containerResultados = document.getElementById('modal-busca-resultados');
+        const formProposta = document.getElementById('form-cadastro-proposta');
+
+        function abrirModalBuscaCliente() {
+            if (!modalCliente) return;
+            modalCliente.style.display = 'flex';
+            const nomeAtual = (document.getElementById('id_cliente_nome')?.value || '').trim();
+            const cpfAtual = (document.getElementById('id_cliente_cpf')?.value || '').trim();
+            const termoInicial = nomeAtual || cpfAtual;
+            if (inputModalBusca) {
+                inputModalBusca.value = termoInicial;
+                inputModalBusca.focus();
+                inputModalBusca.select();
+            }
+            if (termoInicial) {
+                executarBuscaClientes();
+            } else if (containerResultados) {
+                containerResultados.innerHTML =
+                    '<div style="text-align: center; padding: 2rem 1rem; color: var(--text-muted); font-size: 0.86rem;">Informe o nome ou o CPF/CNPJ completo do cliente e clique em <strong>Buscar</strong>.</div>';
+            }
+        }
+
+        function fecharModalBuscaCliente() {
+            if (modalCliente) {
+                modalCliente.style.display = 'none';
+            }
+        }
+
+        function aplicarClienteSelecionado(c) {
+            const setVal = (id, val) => {
+                const el = document.getElementById(id);
+                if (el) el.value = val !== undefined && val !== null ? val : '';
+            };
+
+            const setMoneyVal = (id, val) => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                if (window.setMoneyInputValue) {
+                    window.setMoneyInputValue(el, val);
+                } else {
+                    el.value = val !== undefined && val !== null ? val : '';
+                }
+            };
+
+            setVal('id_cliente', c.id);
+            setVal('id_cliente_nome', c.nome);
+            setVal('id_cliente_cpf', c.cpf_cnpj);
+            setMoneyVal('id_renda_mensal', c.renda_mensal);
+            setMoneyVal('id_despesa_mensal', c.despesa_mensal);
+            setMoneyVal('id_patrimonio_total', c.patrimonio_total);
+            setMoneyVal('id_endividamento_atual', c.endividamento_atual);
+
+            const scoreBadge = document.getElementById('cliente-score-badge');
+            if (scoreBadge) {
+                scoreBadge.textContent = `Score: ${c.score} | Rating: ${c.rating}`;
+                scoreBadge.style.display = 'inline-flex';
+            }
+
+            fecharModalBuscaCliente();
+        }
+
+        async function executarBuscaClientes() {
+            if (!inputModalBusca || !containerResultados) return;
+            const termo = inputModalBusca.value.trim();
+
+            if (!termo) {
+                containerResultados.innerHTML =
+                    '<div class="alert alert-warning" style="margin: 0;">Digite parte do nome ou o CPF/CNPJ completo para pesquisar.</div>';
+                return;
+            }
+
+            // Validação rápida no front para busca numérica (CPF/CNPJ inteiro)
+            if (/^[\d.\-/\s]+$/.test(termo)) {
+                const digitos = termo.replace(/\D/g, '');
+                if (digitos.length !== 11 && digitos.length !== 14) {
+                    containerResultados.innerHTML =
+                        '<div class="alert alert-warning" style="margin: 0;"><i class="fa-solid fa-triangle-exclamation"></i><span>Para buscar por CPF ou CNPJ, informe o número completo (11 dígitos para CPF ou 14 dígitos para CNPJ).</span></div>';
+                    return;
+                }
+            }
+
+            containerResultados.innerHTML =
+                '<div style="text-align: center; padding: 2rem; color: var(--text-muted);"><i class="fa-solid fa-spinner fa-spin"></i> Buscando clientes...</div>';
+
+            try {
+                const resp = await fetch(`/api/clientes/buscar/?q=${encodeURIComponent(termo)}`);
+                const data = await resp.json();
+
+                if (data.aviso) {
+                    containerResultados.innerHTML = '';
+                    const avisoEl = document.createElement('div');
+                    avisoEl.className = 'alert alert-warning';
+                    avisoEl.style.margin = '0';
+                    avisoEl.textContent = data.aviso;
+                    containerResultados.appendChild(avisoEl);
+                    return;
+                }
+
+                const clientes = data.clientes || [];
+                if (!clientes.length) {
+                    containerResultados.innerHTML =
+                        '<div style="text-align: center; padding: 2rem; color: var(--text-muted); font-size: 0.88rem;">Nenhum cliente encontrado com os dados informados.</div>';
+                    return;
+                }
+
+                containerResultados.innerHTML = '';
+                const lista = document.createElement('div');
+                lista.style.display = 'flex';
+                lista.style.flexDirection = 'column';
+                lista.style.gap = '0.55rem';
+
+                clientes.forEach(c => {
+                    const item = document.createElement('button');
+                    item.type = 'button';
+                    item.className = 'cliente-modal-item';
+                    item.style.cssText = 'width: 100%; text-align: left; padding: 0.85rem 1rem; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: #fff; cursor: pointer; transition: var(--transition); display: flex; flex-direction: column; gap: 0.35rem;';
+                    item.addEventListener('mouseenter', () => {
+                        item.style.borderColor = 'var(--primary)';
+                        item.style.background = 'var(--primary-light)';
+                    });
+                    item.addEventListener('mouseleave', () => {
+                        item.style.borderColor = 'var(--border-color)';
+                        item.style.background = '#fff';
+                    });
+
+                    const topRow = document.createElement('div');
+                    topRow.style.cssText = 'display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap;';
+
+                    const nomeEl = document.createElement('strong');
+                    nomeEl.style.fontSize = '0.92rem';
+                    nomeEl.style.color = 'var(--text-main)';
+                    nomeEl.textContent = c.nome;
+
+                    const badges = document.createElement('div');
+                    badges.style.cssText = 'display: flex; gap: 0.35rem; align-items: center;';
+                    const badgeTipo = document.createElement('span');
+                    badgeTipo.className = 'badge badge-cancelada';
+                    badgeTipo.style.fontSize = '0.68rem';
+                    badgeTipo.textContent = c.tipo_pessoa;
+                    const badgeScore = document.createElement('span');
+                    badgeScore.className = 'badge badge-em-analise';
+                    badgeScore.style.fontSize = '0.68rem';
+                    badgeScore.textContent = `Score ${c.score} · Rating ${c.rating}`;
+                    badges.appendChild(badgeTipo);
+                    badges.appendChild(badgeScore);
+
+                    topRow.appendChild(nomeEl);
+                    topRow.appendChild(badges);
+
+                    const detalhes = document.createElement('div');
+                    detalhes.style.cssText = 'font-size: 0.78rem; color: var(--text-muted); display: flex; gap: 1rem; flex-wrap: wrap;';
+                    const partes = [`CPF/CNPJ: ${c.cpf_cnpj}`];
+                    if (c.telefone) partes.push(`Tel: ${c.telefone}`);
+                    if (c.email) partes.push(`E-mail: ${c.email}`);
+                    partes.push(`Renda: ${formatBRL(c.renda_mensal)}`);
+                    detalhes.textContent = partes.join(' · ');
+
+                    item.appendChild(topRow);
+                    item.appendChild(detalhes);
+                    item.addEventListener('click', () => aplicarClienteSelecionado(c));
+                    lista.appendChild(item);
+                });
+
+                containerResultados.appendChild(lista);
+            } catch (err) {
+                containerResultados.innerHTML =
+                    '<div class="alert alert-error" style="margin: 0;">Erro ao consultar clientes. Tente novamente.</div>';
+            }
+        }
+
+        if (btnAbrirModalCliente) {
+            btnAbrirModalCliente.addEventListener('click', abrirModalBuscaCliente);
+        }
+        if (btnFecharModalCliente) {
+            btnFecharModalCliente.addEventListener('click', fecharModalBuscaCliente);
+        }
+        if (modalCliente) {
+            modalCliente.addEventListener('click', (e) => {
+                if (e.target === modalCliente) {
+                    fecharModalBuscaCliente();
+                }
+            });
+        }
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && modalCliente && modalCliente.style.display === 'flex') {
+                fecharModalBuscaCliente();
+            }
+        });
+        if (btnExecutarBusca) {
+            btnExecutarBusca.addEventListener('click', executarBuscaClientes);
+        }
+        if (inputModalBusca) {
+            inputModalBusca.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    executarBuscaClientes();
+                }
+            });
+        }
+        if (formProposta) {
+            formProposta.addEventListener('submit', (e) => {
+                const hiddenCliente = document.getElementById('id_cliente');
+                if (!hiddenCliente || !hiddenCliente.value.trim()) {
+                    e.preventDefault();
+                    abrirModalBuscaCliente();
+                }
+            });
+            formProposta.addEventListener('reset', () => {
+                const hiddenCliente = document.getElementById('id_cliente');
+                if (hiddenCliente) hiddenCliente.value = '';
+                const scoreBadge = document.getElementById('cliente-score-badge');
+                if (scoreBadge) scoreBadge.style.display = 'none';
+            });
+        }
+    })();
+</script>
+{% endblock %}

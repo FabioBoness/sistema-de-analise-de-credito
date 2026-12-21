@@ -1,0 +1,139 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Sistema de Análise e Risco de Crédito{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    {% block extra_head %}{% endblock %}
+</head>
+<body>
+    <div class="app-layout">
+        <!-- Sidebar Principal -->
+        <aside class="app-sidebar">
+            <div class="sidebar-header">
+                <div class="brand-icon">
+                    <i class="fa-solid fa-chart-line"></i>
+                </div>
+                <div>
+                    <div class="brand-title">Sistema de</div>
+                    <div class="brand-subtitle" style="font-weight: 700; color: #fff;">Análise de Crédito</div>
+                </div>
+            </div>
+
+            <nav class="sidebar-nav">
+                <a href="{% url 'dashboard' %}" class="nav-link {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}">
+                    <i class="fa-solid fa-house"></i>
+                    <span>Início</span>
+                </a>
+                {% if current_user_profile.pode_cadastrar_proposta or not current_user_profile and request.user.is_superuser %}
+                <a href="{% url 'proposta_create' %}" class="nav-link {% if request.resolver_match.url_name == 'proposta_create' %}active{% endif %}">
+                    <i class="fa-solid fa-file-circle-plus"></i>
+                    <span>Cadastro de Proposta</span>
+                </a>
+                {% endif %}
+                {% if current_user_profile.pode_analisar_proposta or not current_user_profile and request.user.is_superuser %}
+                <a href="{% url 'analise_lista' %}" class="nav-link {% if 'analise' in request.resolver_match.url_name %}active{% endif %}">
+                    <i class="fa-solid fa-magnifying-glass-chart"></i>
+                    <span>Análise de Proposta</span>
+                </a>
+                {% endif %}
+                {% if current_user_profile.pode_consultar_historico or not current_user_profile and request.user.is_superuser %}
+                <a href="{% url 'proposta_historico' %}" class="nav-link {% if request.resolver_match.url_name == 'proposta_historico' %}active{% endif %}">
+                    <i class="fa-solid fa-clock-rotate-left"></i>
+                    <span>Histórico de Análises</span>
+                </a>
+                {% endif %}
+                {% if current_user_profile.pode_gerenciar_parametros or not current_user_profile and request.user.is_superuser %}
+                <a href="{% url 'parametros_view' %}" class="nav-link {% if request.resolver_match.url_name == 'parametros_view' %}active{% endif %}">
+                    <i class="fa-solid fa-gear"></i>
+                    <span>Parâmetros</span>
+                </a>
+                {% endif %}
+                <!-- Módulo Configurações com Submódulos Agências e Usuários -->
+                {% if current_user_profile.pode_gerenciar_instituicao or current_user_profile.pode_gerenciar_usuarios or not current_user_profile and request.user.is_superuser %}
+                <div class="nav-group {% if 'instituicao' in request.resolver_match.url_name or 'usuarios' in request.resolver_match.url_name %}open{% endif %}">
+                    <button type="button" class="nav-link nav-dropdown-btn {% if 'instituicao' in request.resolver_match.url_name or 'usuarios' in request.resolver_match.url_name %}active-parent{% endif %}">
+                        <i class="fa-solid fa-sliders"></i>
+                        <span>Configurações</span>
+                        <i class="fa-solid fa-chevron-down nav-chevron"></i>
+                    </button>
+                    <div class="nav-submenu">
+                        {% if current_user_profile.pode_gerenciar_instituicao or not current_user_profile and request.user.is_superuser %}
+                        <a href="{% url 'instituicao_view' %}" class="nav-sublink {% if 'instituicao' in request.resolver_match.url_name %}active{% endif %}">
+                            <i class="fa-solid fa-building-columns"></i>
+                            <span>Agências</span>
+                        </a>
+                        {% endif %}
+                        {% if current_user_profile.pode_gerenciar_usuarios or not current_user_profile and request.user.is_superuser %}
+                        <a href="{% url 'usuarios_view' %}" class="nav-sublink {% if 'usuarios' in request.resolver_match.url_name %}active{% endif %}">
+                            <i class="fa-solid fa-users"></i>
+                            <span>Usuários</span>
+                        </a>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endif %}
+            </nav>
+
+            <div class="sidebar-footer">
+                <a href="{% url 'logout' %}" class="btn-logout">
+                    <i class="fa-solid fa-arrow-right-from-bracket"></i>
+                    <span>Sair</span>
+                </a>
+            </div>
+        </aside>
+
+        <!-- Área Principal de Conteúdo -->
+        <main class="app-main">
+            <!-- Barra Superior do Sistema -->
+            <header class="app-header">
+                <div class="header-breadcrumbs">
+                    {% block breadcrumbs %}
+                    <span>Início</span>
+                    {% endblock %}
+                </div>
+
+                <div class="header-actions">
+                    <div class="user-profile-badge">
+                        <div class="user-avatar">
+                            {% if request.user.first_name %}
+                                {{ request.user.first_name|first }}{{ request.user.last_name|first }}
+                            {% else %}
+                                {{ request.user.username|slice:":2"|upper }}
+                            {% endif %}
+                        </div>
+                        <div class="user-info">
+                            <span class="user-name">{{ request.user.get_full_name|default:request.user.username }}</span>
+                            <span class="user-role">{{ current_user_profile.cargo|default:"Analista de Crédito" }}</span>
+                        </div>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Container da Página -->
+            <div class="page-container">
+                <!-- Mensagens do Django -->
+                {% if messages %}
+                    <div class="messages-container">
+                        {% for message in messages %}
+                            <div class="alert alert-{{ message.tags }}">
+                                <i class="fa-solid fa-circle-info"></i>
+                                <span>{{ message }}</span>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+
+                {% block content %}{% endblock %}
+            </div>
+        </main>
+    </div>
+
+    <script src="{% static 'js/app.js' %}?v=20261205-4"></script>
+    {% block extra_scripts %}{% endblock %}
+</body>
+</html>

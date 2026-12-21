@@ -1,0 +1,896 @@
+{% extends 'base.html' %}
+{% load humanize %}
+
+{% block title %}Análise da Proposta {{ proposta.numero_proposta }} - Sistema de Análise e Risco de Crédito{% endblock %}
+
+{% block breadcrumbs %}
+<span>Início</span> / <a href="{% url 'analise_lista' %}">Análise de Proposta</a> / <strong>{{ proposta.numero_proposta }}</strong>
+{% endblock %}
+
+{% block content %}
+<!-- Cabeçalho Fixo da Proposta (Wireframes 4.3.1 a 4.3.5) -->
+<div class="card" style="margin-bottom: 1.5rem; background: #fff;">
+    <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem; margin-bottom: 1rem; border-bottom: 1px solid var(--border-color); padding-bottom: 0.75rem;">
+        <div>
+            <h1 class="page-title" style="font-size: 1.35rem; display: flex; align-items: center; gap: 10px;">
+                <span>Nº da Proposta: <strong>{{ proposta.numero_proposta }}</strong></span>
+                {% if proposta.status == 'EM_ANALISE' %}
+                    <span class="badge badge-em-analise">Em análise</span>
+                {% elif proposta.status == 'APROVADO' %}
+                    <span class="badge badge-aprovado">Aprovado</span>
+                {% elif proposta.status == 'REPROVADO' %}
+                    <span class="badge badge-reprovado">Reprovado</span>
+                {% elif proposta.status == 'APROVADO_COM_RESSALVA' %}
+                    <span class="badge badge-ressalva">Aprovado com ressalva</span>
+                {% else %}
+                    <span class="badge badge-cancelada">{{ proposta.get_status_display }}</span>
+                {% endif %}
+            </h1>
+        </div>
+
+        <div style="display: flex; gap: 0.5rem;">
+            {% if proposta_anterior %}
+                <a href="{% url 'analise_detalhe' proposta_anterior.id %}" class="btn btn-sm btn-secondary">
+                    <i class="fa-solid fa-chevron-left"></i> Proposta anterior
+                </a>
+            {% endif %}
+            {% if proposta_proxima %}
+                <a href="{% url 'analise_detalhe' proposta_proxima.id %}" class="btn btn-sm btn-secondary">
+                    Próxima proposta <i class="fa-solid fa-chevron-right"></i>
+                </a>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Metadados da Proposta em Faixa Superior -->
+    <div class="form-grid-4" style="font-size: 0.85rem;">
+        <div>
+            <span style="color: var(--text-muted); font-size: 0.75rem; text-transform: uppercase; font-weight: 600;">Cliente</span>
+            <div style="font-weight: 700; color: var(--text-main);">{{ proposta.cliente.nome }}</div>
+            <div style="color: var(--text-muted); font-size: 0.78rem;">{{ proposta.cliente.cpf_cnpj }} ({{ proposta.cliente.get_tipo_pessoa_display }})</div>
+        </div>
+        <div>
+            <span style="color: var(--text-muted); font-size: 0.75rem; text-transform: uppercase; font-weight: 600;">Linha de Crédito</span>
+            <div style="font-weight: 700; color: var(--primary);">{{ proposta.operacao.linha_credito.nome|default:"-" }}</div>
+            <div style="color: var(--text-muted); font-size: 0.78rem;">{{ proposta.operacao.linha_credito.categoria|default:"Operação de Crédito" }}</div>
+        </div>
+        <div>
+            <span style="color: var(--text-muted); font-size: 0.75rem; text-transform: uppercase; font-weight: 600;">Valor Solicitado</span>
+            <div style="font-weight: 800; font-size: 1.1rem; color: var(--text-main);">R$ {{ proposta.valor_solicitado|intcomma }}</div>
+            <div style="color: var(--text-muted); font-size: 0.78rem;">Prazo: {{ proposta.operacao.prazo_meses }} meses</div>
+        </div>
+        <div>
+            <span style="color: var(--text-muted); font-size: 0.75rem; text-transform: uppercase; font-weight: 600;">Data de Cadastro</span>
+            <div style="font-weight: 700; color: var(--text-main);">{{ proposta.data_cadastro|date:"d/m/Y" }}</div>
+            <div style="color: var(--text-muted); font-size: 0.78rem;">Alçada Exigida: <strong>Nível {{ proposta.nivel_votacao_exigido }}</strong></div>
+        </div>
+    </div>
+</div>
+
+<!-- Abas de Navegação (Wireframes 4.3.1 a 4.3.5) -->
+<div class="nav-tabs">
+    <button class="tab-btn active" data-target="tab-dados">
+        <i class="fa-solid fa-file-invoice"></i> Dados da Proposta
+    </button>
+    <button class="tab-btn" data-target="tab-financeira">
+        <i class="fa-solid fa-chart-line"></i> Análise Financeira
+    </button>
+    <button class="tab-btn" data-target="tab-risco">
+        <i class="fa-solid fa-shield-halved"></i> Análise de Risco
+    </button>
+    <button class="tab-btn" data-target="tab-votacao">
+        <i class="fa-solid fa-check-to-slot"></i> Parecer e Votação
+    </button>
+    <button class="tab-btn" data-target="tab-documentos">
+        <i class="fa-solid fa-folder-open"></i> Documentos
+    </button>
+</div>
+
+<!-- ========================================================================= -->
+<!-- ABA 1: DADOS DA PROPOSTA (Wireframe 4.3.1) -->
+<!-- ========================================================================= -->
+<div class="tab-pane active" id="tab-dados">
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem;">
+        <!-- Coluna Esquerda -->
+        <div style="display: flex; flex-direction: column; gap: 1.5rem;">
+            <!-- Dados do Cliente e Dados Financeiros do Proponente -->
+            <div class="card">
+                <div class="card-title">
+                    <span><i class="fa-solid fa-user" style="color: var(--primary); margin-right: 8px;"></i> Dados do Cliente</span>
+                    <span class="badge badge-em-analise">Score: {{ proposta.cliente.score }} | Rating: {{ proposta.cliente.rating }}</span>
+                </div>
+                <div class="form-grid-3" style="font-size: 0.86rem; row-gap: 0.8rem;">
+                    <div><span style="color: var(--text-muted);">Nome / Razão Social:</span><br><strong>{{ proposta.cliente.nome }}</strong></div>
+                    <div><span style="color: var(--text-muted);">CPF / CNPJ:</span><br><strong>{{ proposta.cliente.cpf_cnpj }}</strong></div>
+                    <div><span style="color: var(--text-muted);">Natureza:</span><br>{{ proposta.cliente.get_tipo_pessoa_display }}</div>
+                </div>
+                <div style="border-top: 1px solid var(--border-color); margin-top: 1rem; padding-top: 0.9rem;">
+                    <strong style="font-size: 0.82rem; color: var(--primary); display: block; margin-bottom: 0.65rem;">Dados Financeiros do Proponente</strong>
+                    <div class="form-grid-2" style="font-size: 0.86rem; row-gap: 0.75rem;">
+                        <div><span style="color: var(--text-muted);">Receita Bruta Mensal:</span><br><strong style="color: var(--success-text);">R$ {{ proposta.cliente.renda_mensal|floatformat:2|intcomma }}</strong></div>
+                        <div><span style="color: var(--text-muted);">Despesa Mensal:</span><br><strong style="color: var(--danger-text);">R$ {{ proposta.cliente.despesa_mensal|floatformat:2|intcomma }}</strong></div>
+                        <div><span style="color: var(--text-muted);">Patrimônio Líquido:</span><br><strong>R$ {{ proposta.cliente.patrimonio_total|floatformat:2|intcomma }}</strong></div>
+                        <div><span style="color: var(--text-muted);">Endividamento Atual:</span><br><strong>R$ {{ proposta.cliente.endividamento_atual|floatformat:2|intcomma }}</strong></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Dados da Proposta -->
+            <div class="card">
+                <div class="card-title">
+                    <span><i class="fa-solid fa-file-contract" style="color: var(--primary); margin-right: 8px;"></i> Dados da Proposta</span>
+                </div>
+                <div class="form-grid-2" style="font-size: 0.86rem; row-gap: 0.8rem;">
+                    <div><span style="color: var(--text-muted);">Linha de Crédito:</span><br><strong>{{ proposta.operacao.linha_credito.nome }}</strong> <small style="color: var(--text-muted);">({{ proposta.operacao.linha_credito.categoria }})</small></div>
+                    <div><span style="color: var(--text-muted);">Valor Solicitado:</span><br><strong>R$ {{ proposta.valor_solicitado|floatformat:2|intcomma }}</strong></div>
+                    <div><span style="color: var(--text-muted);">Prazo:</span><br>{{ proposta.operacao.prazo_meses }} meses</div>
+                    <div><span style="color: var(--text-muted);">Carência:</span><br>{{ proposta.operacao.carencia_meses }} meses</div>
+                    <div><span style="color: var(--text-muted);">Taxa de Juros:</span><br>{{ proposta.operacao.taxa_juros|floatformat:2 }}% a.m. ({{ simulacao.taxa_anual|floatformat:2 }}% a.a.)</div>
+                    <div><span style="color: var(--text-muted);">Sistema de Amortização:</span><br>{{ proposta.operacao.get_sistema_amortizacao_display }}{% if simulacao.indexador_nome %}<br><small style="color: var(--primary); font-weight: 600;">Indexador: {{ simulacao.indexador_nome }} ({{ simulacao.indexador_valor|floatformat:2 }}% {{ simulacao.indexador_periodicidade }})</small>{% endif %}</div>
+                </div>
+            </div>
+
+            <!-- Garantias da Operação -->
+            <div class="card">
+                <div class="card-title">
+                    <span><i class="fa-solid fa-shield-halved" style="color: var(--primary); margin-right: 8px;"></i> Garantias da Operação</span>
+                </div>
+                <div style="font-size: 0.86rem; display: flex; flex-direction: column; gap: 0.55rem;">
+                    {% for g in proposta.operacao.garantias.all %}
+                    <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); padding-bottom: 0.45rem;">
+                        <div>
+                            <strong>{{ g.tipo_garantia }}</strong>
+                            <div style="font-size: 0.76rem; color: var(--text-muted);">Cobertura: {{ g.percentual_cobertura|floatformat:1 }}%</div>
+                        </div>
+                        <strong>R$ {{ g.valor_garantia|floatformat:2|intcomma }}</strong>
+                    </div>
+                    {% empty %}
+                    <span style="color: var(--text-muted);">Nenhuma garantia informada para esta operação.</span>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Coluna Direita -->
+        <div style="display: flex; flex-direction: column; gap: 1.5rem;">
+            <!-- Indicadores Financeiros Rápidos -->
+            <div class="card">
+                <div class="card-title">
+                    <span><i class="fa-solid fa-chart-simple" style="color: var(--primary); margin-right: 8px;"></i> Indicadores Financeiros Rápidos</span>
+                </div>
+                <div class="form-grid-4" style="text-align: center;">
+                    <div style="padding: 0.75rem; background: var(--bg-subtle); border-radius: var(--radius-md);">
+                        <div style="font-size: 0.75rem; color: var(--text-muted);">Endividamento</div>
+                        <div style="font-size: 1.2rem; font-weight: 800; color: var(--primary);">{{ analise.endividamento_projetado|default:"28.6" }}%</div>
+                        <span class="badge" style="background: #ecfdf5; color: #065f46; font-size: 0.65rem;">Adequado</span>
+                    </div>
+                    <div style="padding: 0.75rem; background: var(--bg-subtle); border-radius: var(--radius-md);">
+                        <div style="font-size: 0.75rem; color: var(--text-muted);">Liquidez Est.</div>
+                        <div style="font-size: 1.2rem; font-weight: 800; color: var(--primary);">{{ analise.liquidez|default:"1.8" }}</div>
+                        <span class="badge" style="background: #ecfdf5; color: #065f46; font-size: 0.65rem;">Adequado</span>
+                    </div>
+                    <div style="padding: 0.75rem; background: var(--bg-subtle); border-radius: var(--radius-md);">
+                        <div style="font-size: 0.75rem; color: var(--text-muted);">Solvência</div>
+                        <div style="font-size: 1.2rem; font-weight: 800; color: var(--primary);">{{ analise.solvencia|default:"2.5" }}</div>
+                        <span class="badge" style="background: #ecfdf5; color: #065f46; font-size: 0.65rem;">Adequado</span>
+                    </div>
+                    <div style="padding: 0.75rem; background: var(--bg-subtle); border-radius: var(--radius-md);">
+                        <div style="font-size: 0.75rem; color: var(--text-muted);">Capacidade Pag.</div>
+                        <div style="font-size: 1.2rem; font-weight: 800; color: var(--primary);">R$ {{ analise.capacidade_pagamento|intcomma }}</div>
+                        <span class="badge" style="background: #ecfdf5; color: #065f46; font-size: 0.65rem;">Positiva</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Histórico do Cliente -->
+            <div class="card">
+                <div class="card-title">
+                    <span><i class="fa-solid fa-clock-rotate-left" style="color: var(--primary); margin-right: 8px;"></i> Histórico do Proponente</span>
+                </div>
+                <div style="font-size: 0.86rem; display: flex; flex-direction: column; gap: 0.65rem;">
+                    <div style="display: flex; justify-content: space-between; border-bottom: 1px solid var(--border-color); padding-bottom: 0.4rem;">
+                        <span style="color: var(--text-muted);">Outras propostas registradas:</span>
+                        <strong>{{ historico_proponente.total_anteriores }} operação(ões)</strong>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; border-bottom: 1px solid var(--border-color); padding-bottom: 0.4rem;">
+                        <span style="color: var(--text-muted);">Propostas aprovadas:</span>
+                        <strong style="color: var(--success-text);">{{ historico_proponente.aprovadas }}</strong>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; border-bottom: 1px solid var(--border-color); padding-bottom: 0.4rem;">
+                        <span style="color: var(--text-muted);">Propostas reprovadas:</span>
+                        <strong style="color: var(--danger-text);">{{ historico_proponente.reprovadas }}</strong>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; border-bottom: 1px solid var(--border-color); padding-bottom: 0.4rem;">
+                        <span style="color: var(--text-muted);">Situação Cadastral:</span>
+                        {% if historico_proponente.possui_restricao %}
+                            <strong style="color: var(--danger-text);">Restrição / Inadimplência apontada</strong>
+                        {% else %}
+                            <strong style="color: var(--success-text);">Cliente Ativo (Sem Restrições)</strong>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <!-- Parecer do Proponente -->
+            <div class="card">
+                <div class="card-title">
+                    <span><i class="fa-solid fa-note-sticky" style="color: var(--primary); margin-right: 8px;"></i> Parecer do Proponente</span>
+                </div>
+                <p style="font-size: 0.86rem; color: var(--text-main); line-height: 1.6;">
+                    {% if proposta.parecer_proponente %}
+                        {{ proposta.parecer_proponente|linebreaksbr }}
+                    {% elif proposta.observacoes %}
+                        {{ proposta.observacoes|linebreaksbr }}
+                    {% else %}
+                        <span style="color: var(--text-muted);">Nenhum parecer informado no cadastro da proposta.</span>
+                    {% endif %}
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- ABA 2: ANÁLISE FINANCEIRA (Wireframe 4.3.2) -->
+<!-- ========================================================================= -->
+<div class="tab-pane" id="tab-financeira">
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 1.5rem;">
+        <!-- Resumo Financeiro -->
+        <div class="card">
+            <div class="card-title">
+                <span><i class="fa-solid fa-file-invoice-dollar" style="color: var(--primary); margin-right: 8px;"></i> Resumo Financeiro</span>
+            </div>
+            <div class="form-grid-4" style="font-size: 0.86rem; text-align: center;">
+                <div>
+                    <span style="color: var(--text-muted); font-size: 0.75rem;">Valor Solicitado</span>
+                    <div style="font-weight: 800; font-size: 1.15rem; color: var(--text-main);">R$ {{ simulacao.valor_solicitado|intcomma }}</div>
+                </div>
+                <div>
+                    <span style="color: var(--text-muted); font-size: 0.75rem;">Taxa de Juros</span>
+                    <div style="font-weight: 800; font-size: 1.15rem; color: var(--success-text);">{{ simulacao.taxa_mensal }}% a.m.</div>
+                </div>
+                <div>
+                    <span style="color: var(--text-muted); font-size: 0.75rem;">Prazo</span>
+                    <div style="font-weight: 800; font-size: 1.15rem; color: var(--text-main);">{{ simulacao.prazo_meses }} meses</div>
+                </div>
+                <div>
+                    <span style="color: var(--text-muted); font-size: 0.75rem;">Valor Total c/ Juros</span>
+                    <div style="font-weight: 800; font-size: 1.15rem; color: var(--primary);">R$ {{ simulacao.valor_total|intcomma }}</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Indicadores Financeiros (VP, CET, IOF, Seguro) -->
+        <div class="card">
+            <div class="card-title">
+                <span><i class="fa-solid fa-calculator" style="color: var(--primary); margin-right: 8px;"></i> Indicadores Financeiros</span>
+            </div>
+            <div class="form-grid-3" style="font-size: 0.86rem; row-gap: 0.75rem;">
+                <div><span style="color: var(--text-muted);">Valor Presente (VP):</span><br><strong>R$ {{ simulacao.valor_solicitado|intcomma }}</strong></div>
+                <div><span style="color: var(--text-muted);">Custo Efetivo Total (CET):</span><br><strong style="color: var(--primary);">{{ simulacao.cet_anual }}% a.a.</strong></div>
+                <div><span style="color: var(--text-muted);">Taxa Anual Equivalente:</span><br><strong>{{ simulacao.taxa_anual }}% a.a.</strong></div>
+                <div><span style="color: var(--text-muted);">IOF Estimado:</span><br><strong>R$ {{ simulacao.iof_estimado|intcomma }}</strong></div>
+                <div><span style="color: var(--text-muted);">Seguro Prestamista Est.:</span><br><strong>R$ {{ simulacao.seguro_estimado|intcomma }}</strong></div>
+                <div><span style="color: var(--text-muted);">Total de Juros:</span><br><strong style="color: var(--danger-text);">R$ {{ simulacao.total_juros|intcomma }}</strong></div>
+            </div>
+        </div>
+    </div>
+
+    <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 1.5rem;">
+        <!-- Cronograma de Financiamento -->
+        <div class="card">
+            <div class="card-title">
+                <span><i class="fa-solid fa-table-list" style="color: var(--primary); margin-right: 8px;"></i> Simulação do Financiamento</span>
+                <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                    <span class="badge" style="background: #eff6ff; color: #1e40af;">{{ proposta.operacao.get_sistema_amortizacao_display }}</span>
+                    {% if simulacao.indexador_nome %}
+                    <span class="badge badge-em-analise">Indexador: {{ simulacao.indexador_nome }} ({{ simulacao.indexador_valor }}% {{ simulacao.indexador_periodicidade }})</span>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="table-responsive" style="max-height: 380px;">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Nº</th>
+                            <th>Data Vencimento</th>
+                            <th>Saldo Devedor</th>
+                            <th>Amortização</th>
+                            <th>Juros</th>
+                            <th>Prestação</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for p in simulacao.parcelas %}
+                        <tr>
+                            <td>{{ p.numero }}</td>
+                            <td>{{ p.data_vencimento }}</td>
+                            <td>R$ {{ p.saldo_devedor|intcomma }}</td>
+                            <td>R$ {{ p.amortizacao|intcomma }}</td>
+                            <td style="color: var(--danger-text);">R$ {{ p.juros|intcomma }}</td>
+                            <td><strong>R$ {{ p.prestacao|intcomma }}</strong></td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Resumo das Parcelas no Rodapé -->
+            <div style="display: flex; justify-content: space-around; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border-color); font-size: 0.88rem; text-align: center;">
+                <div>
+                    <span style="color: var(--text-muted); font-size: 0.75rem;">Total de Juros</span>
+                    <div style="font-weight: 800; color: var(--danger-text);">R$ {{ simulacao.total_juros|intcomma }}</div>
+                </div>
+                <div>
+                    <span style="color: var(--text-muted); font-size: 0.75rem;">Total Financiado</span>
+                    <div style="font-weight: 800; color: var(--primary);">R$ {{ simulacao.valor_total|intcomma }}</div>
+                </div>
+                <div>
+                    <span style="color: var(--text-muted); font-size: 0.75rem;">Total de Parcelas</span>
+                    <div style="font-weight: 800; color: var(--text-main);">{{ simulacao.prazo_meses }}</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Composição de Custos (Chart.js Doughnut) -->
+        <div class="card">
+            <div class="card-title">
+                <span><i class="fa-solid fa-chart-pie" style="color: var(--primary); margin-right: 8px;"></i> Composição de Custo</span>
+            </div>
+
+            <div style="position: relative; width: 220px; height: 220px; margin: 1.5rem auto;">
+                <canvas id="custoChart"></canvas>
+            </div>
+
+            <div style="display: flex; flex-direction: column; gap: 0.75rem; font-size: 0.85rem; margin-top: 1rem;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="display: flex; align-items: center; gap: 6px;">
+                        <span style="width: 10px; height: 10px; border-radius: 2px; background: #3b82f6;"></span> Juros
+                    </span>
+                    <strong>R$ {{ simulacao.total_juros|intcomma }}</strong>
+                </div>
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="display: flex; align-items: center; gap: 6px;">
+                        <span style="width: 10px; height: 10px; border-radius: 2px; background: #10b981;"></span> IOF
+                    </span>
+                    <strong>R$ {{ simulacao.iof_estimado|intcomma }}</strong>
+                </div>
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="display: flex; align-items: center; gap: 6px;">
+                        <span style="width: 10px; height: 10px; border-radius: 2px; background: #f59e0b;"></span> Seguro
+                    </span>
+                    <strong>R$ {{ simulacao.seguro_estimado|intcomma }}</strong>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- ABA 3: ANÁLISE DE RISCO (Wireframe 4.3.3) -->
+<!-- ========================================================================= -->
+<div class="tab-pane" id="tab-risco">
+    <!-- Card de Classificação de Risco (Grade Circular) -->
+    <div class="risk-badge-card" style="margin-bottom: 1.5rem;">
+        <div class="risk-circle {% if classificacao_risco|slice:':1' == 'A' %}grade-a{% elif classificacao_risco|slice:':1' == 'B' %}grade-b{% elif classificacao_risco|slice:':1' == 'C' %}grade-c{% else %}grade-d{% endif %}">
+            {{ classificacao_risco|slice:":1" }}
+        </div>
+        <div style="flex: 1;">
+            <div style="font-size: 0.8rem; text-transform: uppercase; color: #94a3b8; font-weight: 700; letter-spacing: 0.05em;">Classificação do Motor de Decisão</div>
+            <div style="font-size: 1.5rem; font-weight: 800; color: #ffffff;">{{ classificacao_risco }} (Pontuação: {{ pontuacao_final }} pts)</div>
+            <p style="color: #cbd5e1; font-size: 0.88rem; margin-top: 0.25rem;">
+                A proposta apresenta pontuação técnica compatível com as regras de apetite de risco da instituição financeira. Recomendação sugerida: <strong>{{ recomendacao }}</strong>.
+            </p>
+        </div>
+    </div>
+
+    {% if alertas_enquadramento %}
+    <div class="alert alert-warning" style="margin-bottom: 1.5rem; flex-direction: column; align-items: flex-start; gap: 0.4rem;">
+        <strong><i class="fa-solid fa-triangle-exclamation"></i> Alertas de Enquadramento nos Parâmetros da Linha:</strong>
+        <ul style="margin-left: 1.25rem; font-size: 0.84rem;">
+            {% for alerta in alertas_enquadramento %}
+            <li>{{ alerta }}</li>
+            {% endfor %}
+        </ul>
+    </div>
+    {% endif %}
+
+    <!-- 4 Principais Indicadores de Risco (Cards) -->
+    <div class="kpi-grid" style="margin-bottom: 1.5rem;">
+        <div class="kpi-card">
+            <div class="kpi-icon blue"><i class="fa-solid fa-gauge-high"></i></div>
+            <div>
+                <div class="kpi-value">{{ proposta.cliente.score }}</div>
+                <div class="kpi-label">Score de Crédito (Rating {{ proposta.cliente.rating }})</div>
+            </div>
+        </div>
+
+        <div class="kpi-card">
+            <div class="kpi-icon yellow"><i class="fa-solid fa-percent"></i></div>
+            <div>
+                <div class="kpi-value">{{ analise.endividamento_projetado }}%</div>
+                <div class="kpi-label">Índice de Endividamento</div>
+            </div>
+        </div>
+
+        <div class="kpi-card">
+            <div class="kpi-icon green"><i class="fa-solid fa-sack-dollar"></i></div>
+            <div>
+                <div class="kpi-value">{{ analise.solvencia|default:"2.5" }}x</div>
+                <div class="kpi-label">Capacidade de Pagamento</div>
+            </div>
+        </div>
+
+        <div class="kpi-card">
+            <div class="kpi-icon blue"><i class="fa-solid fa-building-columns"></i></div>
+            <div>
+                <div class="kpi-value">{{ proposta.cliente.tempo_atividade_meses|default:24 }} m</div>
+                <div class="kpi-label">Tempo de Atividade</div>
+            </div>
+        </div>
+    </div>
+
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem;">
+        <!-- Tabela de Fatores Avaliados -->
+        <div class="card">
+            <div class="card-title">
+                <span><i class="fa-solid fa-list-check" style="color: var(--primary); margin-right: 8px;"></i> Fatores Avaliados (Pesos Parametrizados)</span>
+            </div>
+
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Fator</th>
+                            <th>Resultado</th>
+                            <th>Peso</th>
+                            <th>Situação</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for f in fatores_avaliados %}
+                        <tr>
+                            <td><strong>{{ f.fator }}</strong></td>
+                            <td>{{ f.resultado }}</td>
+                            <td>{{ f.peso }}%</td>
+                            <td>
+                                {% if f.situacao == 'Inativo' %}
+                                    <span class="badge badge-cancelada">Inativo</span>
+                                {% elif f.situacao in 'Excelente Adequado Adequada Positivo Baixo' %}
+                                    <span class="badge badge-aprovado">{{ f.situacao }}</span>
+                                {% elif f.situacao in 'Moderado Atenção Parcial' %}
+                                    <span class="badge badge-ressalva">{{ f.situacao }}</span>
+                                {% else %}
+                                    <span class="badge badge-reprovado">{{ f.situacao }}</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Análise Qualitativa e Conclusão -->
+        <div class="card">
+            <div class="card-title">
+                <span><i class="fa-solid fa-clipboard-check" style="color: var(--primary); margin-right: 8px;"></i> Análise Qualitativa e Conclusão</span>
+            </div>
+
+            <div style="font-size: 0.86rem; display: flex; flex-direction: column; gap: 0.85rem;">
+                <div>
+                    <span style="color: var(--text-muted); font-size: 0.75rem; font-weight: 700; text-transform: uppercase;">Experiência e Atividade do Cliente</span>
+                    <p style="color: var(--text-main); margin-top: 0.2rem;">Atua no setor há mais de {{ proposta.cliente.tempo_atividade_meses }} meses, com movimentação bancária estável e compatível.</p>
+                </div>
+
+                <div>
+                    <span style="color: var(--text-muted); font-size: 0.75rem; font-weight: 700; text-transform: uppercase;">Garantias e Mitigadores</span>
+                    <p style="color: var(--text-main); margin-top: 0.2rem;">Garantias oferecidas cobrem satisfatoriamente a operação conforme parâmetros mínimos cadastrados para a linha.</p>
+                </div>
+
+                <div style="padding: 1rem; background: var(--bg-subtle); border-radius: var(--radius-md); border-left: 4px solid var(--primary);">
+                    <strong style="color: var(--primary);"><i class="fa-solid fa-lightbulb"></i> Conclusão da Análise de Risco:</strong>
+                    <p style="margin-top: 0.4rem; color: var(--text-main); line-height: 1.5;">
+                        Com base nos indicadores ponderados e critérios avaliados, a proposta enquadra-se na classificação <strong>{{ classificacao_risco }}</strong>, recomendando-se <strong>{{ recomendacao }}</strong> na alçada correspondente.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- ABA 4: PARECER E VOTAÇÃO (Wireframe 4.3.4) -->
+<!-- ========================================================================= -->
+<div class="tab-pane" id="tab-votacao">
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem;">
+        <!-- Coluna Esquerda: Parecer do Proponente + Parecer Técnico -->
+        <div class="card">
+            <div class="card-title">
+                <span><i class="fa-solid fa-pen-to-square" style="color: var(--primary); margin-right: 8px;"></i> Pareceres da Proposta</span>
+            </div>
+
+            <div style="font-size: 0.86rem; display: flex; flex-direction: column; gap: 1.25rem;">
+                <div>
+                    <label class="form-label"><i class="fa-solid fa-note-sticky" style="color: var(--primary);"></i> Parecer do Proponente</label>
+                    <div style="padding: 0.85rem; background: var(--primary-light); border: 1px solid var(--primary-border); border-radius: var(--radius-md); color: var(--text-main); line-height: 1.6; max-height: 160px; overflow-y: auto;">
+                        {% if proposta.parecer_proponente %}
+                            {{ proposta.parecer_proponente|linebreaksbr }}
+                        {% elif proposta.observacoes %}
+                            {{ proposta.observacoes|linebreaksbr }}
+                        {% else %}
+                            <span style="color: var(--text-muted);">Nenhum parecer informado no cadastro da proposta.</span>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div>
+                    <label class="form-label">Parecer Técnico do Motor</label>
+                    <div style="padding: 0.85rem; background: var(--bg-subtle); border-radius: var(--radius-md); color: var(--text-main); line-height: 1.6;">
+                        {{ analise.parecer_tecnico }}
+                    </div>
+                </div>
+
+                <div class="form-grid-2">
+                    <div>
+                        <label class="form-label" style="color: var(--success-text);"><i class="fa-solid fa-thumbs-up"></i> Pontos Fortes</label>
+                        <div style="padding: 0.75rem; background: var(--success-bg); border: 1px solid var(--success-border); border-radius: var(--radius-md); font-size: 0.82rem; white-space: pre-line;">
+                            {{ analise.pontos_fortes|default:"• Proponente com histórico cadastral positivo.\n• Garantia apresentada de boa liquidez.\n• Relação dívida/receita controlada." }}
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="form-label" style="color: var(--warning-text);"><i class="fa-solid fa-triangle-exclamation"></i> Pontos de Atenção</label>
+                        <div style="padding: 0.75rem; background: var(--warning-bg); border: 1px solid var(--warning-border); border-radius: var(--radius-md); font-size: 0.82rem; white-space: pre-line;">
+                            {{ analise.pontos_atencao|default:"• Monitorar sazonalidade de faturamento.\n• Exigir comprovação de regularidade fiscal antes da liberação." }}
+                        </div>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="form-label"><i class="fa-solid fa-shield-check"></i> Condições Recomendadas</label>
+                    <div style="padding: 0.75rem; background: var(--bg-subtle); border-radius: var(--radius-md); font-size: 0.82rem; white-space: pre-line;">
+                        {{ analise.condicoes_recomendadas|default:"• Formalização da garantia com instrumento público ou registro em cartório.\n• Conta corrente aberta na instituição com movimentação obrigatória." }}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Coluna Direita: Registro de Voto & Histórico -->
+        <div style="display: flex; flex-direction: column; gap: 1.5rem;">
+            <!-- Painel de Votação Ativa (Regra Melhor de 3 por Nível) -->
+            <div class="card" style="border: 2px solid var(--primary-border);">
+                <div class="card-title" style="flex-wrap: wrap; gap: 0.5rem;">
+                    <span><i class="fa-solid fa-gavel" style="color: var(--primary); margin-right: 8px;"></i> Votação da Proposta (Melhor de 3)</span>
+                    {% if proximo_nivel %}
+                    <span class="badge" style="background: #1e40af; color: #fff;">
+                        Nível {{ proximo_nivel }} de {{ proposta.nivel_votacao_exigido }}
+                    </span>
+                    {% else %}
+                    <span class="badge badge-aprovado">
+                        Alçadas Concluídas
+                    </span>
+                    {% endif %}
+                </div>
+
+                <!-- Placar por Nível (Melhor de 3: mínimo 2 favoráveis para avançar ou 2 contrários para reprovar) -->
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 0.5rem; margin-bottom: 1rem;">
+                    {% for niv in estado_votacao.niveis %}
+                    <div style="padding: 0.55rem 0.7rem; border-radius: var(--radius-sm); border: 1px solid {% if niv.status == 'EM_ANDAMENTO' %}var(--primary){% else %}var(--border-color){% endif %}; background: {% if niv.status == 'EM_ANDAMENTO' %}var(--primary-light){% else %}var(--bg-app){% endif %}; font-size: 0.76rem;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px;">
+                            <strong>Nível {{ niv.nivel }}</strong>
+                            {% if niv.status == 'APROVADO' %}
+                                <span class="badge badge-aprovado" style="font-size: 0.62rem; padding: 0.15rem 0.45rem;">Aprovado</span>
+                            {% elif niv.status == 'APROVADO_COM_RESSALVA' %}
+                                <span class="badge badge-ressalva" style="font-size: 0.62rem; padding: 0.15rem 0.45rem;">Ressalva</span>
+                            {% elif niv.status == 'REPROVADO' %}
+                                <span class="badge badge-reprovado" style="font-size: 0.62rem; padding: 0.15rem 0.45rem;">Reprovado</span>
+                            {% elif niv.status == 'EM_ANDAMENTO' %}
+                                <span class="badge badge-em-analise" style="font-size: 0.62rem; padding: 0.15rem 0.45rem;">Em votação</span>
+                            {% else %}
+                                <span class="badge badge-cancelada" style="font-size: 0.62rem; padding: 0.15rem 0.45rem;">Aguardando</span>
+                            {% endif %}
+                        </div>
+                        <div style="color: var(--text-muted);">
+                            <span style="color: var(--success-text); font-weight: 600;">{{ niv.favoraveis }}/2 fav.</span> ·
+                            <span style="color: var(--danger-text); font-weight: 600;">{{ niv.reprovados }}/2 cont.</span>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+
+                {% if documentos_obrigatorios_pendentes %}
+                    <div class="alert alert-warning" style="margin-bottom: 1rem;">
+                        <i class="fa-solid fa-file-circle-exclamation"></i>
+                        <span><strong>Documentos obrigatórios pendentes:</strong> {{ documentos_obrigatorios_pendentes|join:", " }}.</span>
+                    </div>
+                {% endif %}
+
+                {% if analise_concluida %}
+                    <div class="alert alert-info">
+                        <i class="fa-solid fa-circle-check"></i>
+                        <span>Votação concluída! Esta proposta já atingiu a deliberação final: <strong>{{ proposta.get_status_display }}</strong>.</span>
+                    </div>
+                {% elif usuario_ja_votou_nivel_atual %}
+                    <div class="alert alert-info">
+                        <i class="fa-solid fa-user-check"></i>
+                        <span>Você já registrou seu voto no <strong>Nível {{ proximo_nivel }}</strong>. Aguardando outro votante autorizado para completar a regra de melhor de 3 (<strong>{{ nivel_atual_info.favoraveis }}/2 favoráveis</strong> · <strong>{{ nivel_atual_info.reprovados }}/2 contrários</strong>).</span>
+                    </div>
+                {% elif not pode_votar_nivel_atual %}
+                    <div class="alert alert-warning">
+                        <i class="fa-solid fa-lock"></i>
+                        <span>Você possui alçada até o <strong>Nível {{ nivel_autorizado }}</strong>. A etapa atual exige alçada <strong>Nível {{ proximo_nivel }}</strong>.</span>
+                    </div>
+                {% else %}
+                    <form method="post" action="{% url 'analise_votar' proposta.id %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="voto" id="id_voto_input" value="">
+                        <input type="hidden" name="nivel_votacao" value="{{ proximo_nivel }}">
+
+                        <label class="form-label required">Selecione sua Decisão (Nível {{ proximo_nivel }} — Voto {{ nivel_atual_info.total_votos|add:1 }} de até 3)</label>
+                        <div class="vote-options-grid">
+                            <div class="vote-card-btn" data-vote="APROVADO">
+                                <i class="fa-solid fa-circle-check" style="font-size: 1.5rem; color: var(--success); margin-bottom: 6px;"></i>
+                                <div style="font-weight: 700; font-size: 0.86rem;">Aprovar</div>
+                                <div style="font-size: 0.72rem; color: var(--text-muted);">Aprovação integral</div>
+                            </div>
+
+                            <div class="vote-card-btn" data-vote="APROVADO_COM_RESSALVA">
+                                <i class="fa-solid fa-triangle-exclamation" style="font-size: 1.5rem; color: var(--warning); margin-bottom: 6px;"></i>
+                                <div style="font-weight: 700; font-size: 0.86rem;">Com Ressalva</div>
+                                <div style="font-size: 0.72rem; color: var(--text-muted);">Exigir mitigadores</div>
+                            </div>
+
+                            <div class="vote-card-btn" data-vote="REPROVADO">
+                                <i class="fa-solid fa-circle-xmark" style="font-size: 1.5rem; color: var(--danger); margin-bottom: 6px;"></i>
+                                <div style="font-weight: 700; font-size: 0.86rem;">Reprovar</div>
+                                <div style="font-size: 0.72rem; color: var(--text-muted);">Recusar concessão</div>
+                            </div>
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label required" for="id_parecer_voto">Justificativa da Votação</label>
+                            <textarea name="parecer" id="id_parecer_voto" class="form-control" rows="5" style="resize: none; overflow-y: auto;" placeholder="Insira os motivos técnicos da sua decisão neste nível de alçada..." required></textarea>
+                        </div>
+
+                        <div style="display: flex; justify-content: flex-end; gap: 0.75rem;">
+                            <button type="submit" class="btn btn-primary" style="width: 100%;">
+                                <i class="fa-solid fa-check"></i> Salvar Parecer e Voto (Nível {{ proximo_nivel }})
+                            </button>
+                        </div>
+                    </form>
+                {% endif %}
+            </div>
+
+            <!-- Histórico de Votações por Alçada -->
+            <div class="card">
+                <div class="card-title">
+                    <span><i class="fa-solid fa-timeline" style="color: var(--primary); margin-right: 8px;"></i> Histórico de Votações</span>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Nível</th>
+                                <th>Usuário</th>
+                                <th>Voto</th>
+                                <th>Data/Hora</th>
+                                <th>Justificativa</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for v in votos_registrados %}
+                            <tr>
+                                <td><span class="badge" style="background: #e2e8f0; color: #334155;">Nível {{ v.nivel_votacao }}</span></td>
+                                <td><strong>{{ v.usuario.get_full_name|default:v.usuario.username }}</strong></td>
+                                <td>
+                                    {% if v.voto == 'APROVADO' %}
+                                        <span class="badge badge-aprovado">Aprovado</span>
+                                    {% elif v.voto == 'REPROVADO' %}
+                                        <span class="badge badge-reprovado">Reprovado</span>
+                                    {% else %}
+                                        <span class="badge badge-ressalva">Com ressalva</span>
+                                    {% endif %}
+                                </td>
+                                <td>{{ v.data_voto|date:"d/m/Y H:i" }}</td>
+                                <td style="font-size: 0.78rem; max-width: 180px;">{{ v.parecer }}</td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="5" style="text-align: center; padding: 1.5rem; color: var(--text-muted);">
+                                    Nenhum voto registrado ainda.
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- ABA 5: DOCUMENTOS (Wireframe 4.3.5) -->
+<!-- ========================================================================= -->
+<div class="tab-pane" id="tab-documentos">
+    <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 1.5rem; margin-bottom: 1.5rem;">
+        <!-- Upload de Novos Documentos -->
+        <div class="card">
+            <div class="card-title">
+                <span><i class="fa-solid fa-cloud-arrow-up" style="color: var(--primary); margin-right: 8px;"></i> Upload de Documentos</span>
+            </div>
+
+            <form method="post" enctype="multipart/form-data" action="{% url 'analise_documento_upload' proposta.id %}">
+                {% csrf_token %}
+                <div class="form-grid-2">
+                    <div class="form-group">
+                        <label class="form-label" for="id_tipo_doc_select">Tipo de Documento</label>
+                        <select name="tipo_documento" id="id_tipo_doc_select" class="form-control" required>
+                            {% for td in tipos_documento_upload %}
+                            <option value="{{ td.nome }}">
+                                {{ td.nome }}{% if td.exigencia == 'OBRIGATORIO' %} (Obrigatório na linha){% elif td.exigencia == 'OPCIONAL' %} (Opcional na linha){% endif %}
+                            </option>
+                            {% empty %}
+                            <option value="RG e CPF">RG e CPF</option>
+                            <option value="Comprovante de Residência">Comprovante de Residência</option>
+                            <option value="Comprovante de Renda">Comprovante de Renda</option>
+                            <option value="Outros Documentos">Outros Documentos</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" for="id_doc_file">Arquivo (PDF, JPG, PNG)</label>
+                        <input type="file" name="arquivo" id="id_doc_file" class="form-control" required>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="id_doc_obs">Observação do Documento</label>
+                    <input type="text" name="observacao" id="id_doc_obs" class="form-control" placeholder="Ex: Cópia autenticada recente">
+                </div>
+
+                <div style="display: flex; justify-content: flex-end;">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fa-solid fa-upload"></i> Anexar Documento
+                    </button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Checklist de Documentos Obrigatórios -->
+        <div class="card">
+            <div class="card-title">
+                <span><i class="fa-solid fa-list-check" style="color: var(--primary); margin-right: 8px;"></i> Checklist de Documentos</span>
+            </div>
+
+            <div style="display: flex; flex-direction: column; gap: 0.65rem; font-size: 0.85rem;">
+                {% for d in documentos %}
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; border-bottom: 1px solid var(--border-color); padding-bottom: 0.4rem;">
+                    <span>
+                        {{ d.tipo_documento }}
+                        {% if d.obrigatorio %}
+                            <small style="color: var(--danger); font-weight: 600;">(Obrigatório)</small>
+                        {% else %}
+                            <small style="color: var(--text-muted);">(Opcional)</small>
+                        {% endif %}
+                    </span>
+                    {% if d.status == 'EMITIDO' %}
+                        <span class="badge badge-aprovado" style="font-size: 0.68rem;"><i class="fa-solid fa-check"></i> Emitido</span>
+                    {% else %}
+                        <span class="badge badge-ressalva" style="font-size: 0.68rem;"><i class="fa-solid fa-clock"></i> Pendente</span>
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Tabela de Documentos Anexados -->
+    <div class="card">
+        <div class="card-title">
+            <span><i class="fa-solid fa-paperclip" style="color: var(--primary); margin-right: 8px;"></i> Documentos Anexados</span>
+        </div>
+
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Nome do Documento</th>
+                        <th>Exigência</th>
+                        <th>Status</th>
+                        <th>Data de Envio</th>
+                        <th>Observações</th>
+                        <th style="text-align: right;">Ações</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for d in documentos %}
+                    <tr>
+                        <td><strong>{{ d.tipo_documento }}</strong></td>
+                        <td>
+                            {% if d.obrigatorio %}
+                                <span class="badge badge-em-analise">Obrigatório</span>
+                            {% else %}
+                                <span class="badge badge-cancelada">Opcional</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if d.status == 'EMITIDO' %}
+                                <span class="badge badge-aprovado">Emitido</span>
+                            {% else %}
+                                <span class="badge badge-ressalva">Pendente</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ d.data_envio|date:"d/m/Y H:i" }}</td>
+                        <td>{{ d.observacao|default:"Conferido pelo setor de cadastro" }}</td>
+                        <td style="text-align: right;">
+                            {% if d.arquivo %}
+                                <a href="{{ d.arquivo.url }}" target="_blank" class="btn btn-sm btn-secondary">
+                                    <i class="fa-solid fa-download"></i> Baixar
+                                </a>
+                            {% else %}
+                                <span style="font-size: 0.75rem; color: var(--text-muted);">Arquivo digitalizado</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="6" style="text-align: center; padding: 2rem; color: var(--text-muted);">
+                            Nenhum arquivo anexado ainda.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    // Gráfico de Composição de Custos na Aba Financeira
+    const ctxCusto = document.getElementById('custoChart');
+    if (ctxCusto) {
+        new Chart(ctxCusto.getContext('2d'), {
+            type: 'doughnut',
+            data: {
+                labels: ['Juros', 'IOF', 'Seguro'],
+                datasets: [{
+                    data: [
+                        {{ simulacao.composicao_custos.juros }},
+                        {{ simulacao.composicao_custos.iof }},
+                        {{ simulacao.composicao_custos.seguro }}
+                    ],
+                    backgroundColor: ['#3b82f6', '#10b981', '#f59e0b'],
+                    borderWidth: 2,
+                    borderColor: '#ffffff',
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                cutout: '70%',
+                plugins: {
+                    legend: { display: false }
+                }
+            }
+        });
+    }
+
+    // Suporte a âncora de URL (ex: #documentos) após initTabs()
+    document.addEventListener('DOMContentLoaded', () => {
+        if (window.location.hash) {
+            const hash = window.location.hash.substring(1);
+            const targetBtn = document.querySelector(`.tab-btn[data-target="tab-${hash}"]`);
+            if (targetBtn) {
+                targetBtn.click();
+            }
+        }
+    });
+</script>
+{% endblock %}

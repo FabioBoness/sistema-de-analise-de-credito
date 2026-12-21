@@ -1,0 +1,191 @@
+{% extends 'base.html' %}
+{% load humanize %}
+
+{% block title %}Histórico de Análises e Propostas - Sistema de Análise e Risco de Crédito{% endblock %}
+
+{% block breadcrumbs %}
+<span>Início</span> / <strong>Histórico de Análises e Propostas</strong>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1 class="page-title">Histórico de Análises e Propostas</h1>
+        <p class="page-subtitle">
+            {% if visao_geral %}
+                Visão geral: consulte, filtre e acompanhe todas as propostas e análises realizadas no sistema.
+            {% else %}
+                Exibindo apenas propostas em que você participou do ciclo de votação.
+            {% endif %}
+        </p>
+    </div>
+</div>
+
+<!-- Filtros de Pesquisa (Wireframe 4.4) -->
+<div class="card" style="margin-bottom: 1.5rem;">
+    <div class="card-title">
+        <span><i class="fa-solid fa-filter" style="color: var(--primary); margin-right: 8px;"></i> Filtros de Pesquisa</span>
+    </div>
+
+    <form method="get" action="{% url 'proposta_historico' %}">
+        <div class="form-grid-4">
+            <div class="form-group">
+                <label class="form-label" for="id_cliente_filtro">Cliente</label>
+                <input type="text" name="cliente" id="id_cliente_filtro" class="form-control" placeholder="Nome, CPF ou CNPJ" value="{{ filtros.cliente }}">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="id_proposta_filtro">Nº da Proposta</label>
+                <input type="text" name="proposta" id="id_proposta_filtro" class="form-control" placeholder="Ex: PROP-0001" value="{{ filtros.proposta }}">
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="id_linha_filtro">Linha de Crédito</label>
+                <select name="linha" id="id_linha_filtro" class="form-control">
+                    <option value="">Todas</option>
+                    {% for l in linhas_credito %}
+                        <option value="{{ l.id }}" {% if filtros.linha == l.id|stringformat:"s" %}selected{% endif %}>{{ l.nome }} ({{ l.categoria }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="id_status_filtro">Status da Proposta</label>
+                <select name="status" id="id_status_filtro" class="form-control">
+                    <option value="">Todos</option>
+                    <option value="EM_ANALISE" {% if filtros.status == 'EM_ANALISE' %}selected{% endif %}>Em análise</option>
+                    <option value="APROVADO" {% if filtros.status == 'APROVADO' %}selected{% endif %}>Aprovado</option>
+                    <option value="REPROVADO" {% if filtros.status == 'REPROVADO' %}selected{% endif %}>Reprovado</option>
+                    <option value="APROVADO_COM_RESSALVA" {% if filtros.status == 'APROVADO_COM_RESSALVA' %}selected{% endif %}>Aprovado com ressalva</option>
+                    <option value="CANCELADA" {% if filtros.status == 'CANCELADA' %}selected{% endif %}>Cancelada</option>
+                </select>
+            </div>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; margin-top: 0.5rem;">
+            <div style="display: flex; gap: 1rem; align-items: center; flex-wrap: wrap;">
+                <label class="form-label" for="id_sistema_filtro" style="margin-bottom: 0;">Sistema:</label>
+                <select name="sistema" id="id_sistema_filtro" class="form-control" style="width: 190px;">
+                    <option value="">Todos</option>
+                    {% for cod_s, label_s in sistemas_amortizacao_choices %}
+                        <option value="{{ cod_s }}" {% if filtros.sistema == cod_s %}selected{% endif %}>{{ label_s }}</option>
+                    {% endfor %}
+                </select>
+
+                <label class="form-label" style="margin-bottom: 0;">Período:</label>
+                <input type="date" name="data_inicio" class="form-control" style="width: 155px;" value="{{ filtros.data_inicio }}">
+                <span>até</span>
+                <input type="date" name="data_fim" class="form-control" style="width: 155px;" value="{{ filtros.data_fim }}">
+            </div>
+
+            <div style="display: flex; gap: 0.75rem;">
+                <a href="{% url 'proposta_historico' %}" class="btn btn-secondary">Limpar Filtros</a>
+                <button type="submit" class="btn btn-primary">
+                    <i class="fa-solid fa-magnifying-glass"></i> Pesquisar
+                </button>
+            </div>
+        </div>
+    </form>
+</div>
+
+<!-- Tabela de Propostas Encontradas -->
+<div class="card">
+    <div class="card-title">
+        <span>
+            <strong>Propostas Encontradas</strong> 
+            <span class="badge" style="background: #e2e8f0; color: #475569; margin-left: 8px;">{{ total_filtradas }} registros</span>
+        </span>
+        <div>
+            <a href="?{% if request.GET %}{{ request.GET.urlencode }}&{% endif %}export=csv" class="btn btn-sm btn-secondary">
+                <i class="fa-solid fa-file-export"></i> Exportar CSV
+            </a>
+        </div>
+    </div>
+
+    <div class="table-responsive">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Nº Proposta</th>
+                    <th>Data Cadastro</th>
+                    <th>Cliente / Proponente</th>
+                    <th>Linha de Crédito</th>
+                    <th>Condições</th>
+                    <th>Valor Solicitado</th>
+                    <th>Prazo / Carência</th>
+                    <th>Status</th>
+                    <th>Alçada / Votos</th>
+                    <th style="text-align: right;">Ações</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for p in propostas %}
+                <tr>
+                    <td><strong>{{ p.numero_proposta }}</strong></td>
+                    <td>{{ p.data_cadastro|date:"d/m/Y H:i" }}</td>
+                    <td>
+                        <div style="font-weight: 600;">{{ p.cliente.nome }}</div>
+                        <div style="font-size: 0.75rem; color: var(--text-muted);">{{ p.cliente.cpf_cnpj }} ({{ p.cliente.tipo_pessoa }})</div>
+                    </td>
+                    <td>
+                        <span class="badge" style="background: #eff6ff; color: #1e40af; border: 1px solid #bfdbfe;">
+                            {{ p.operacao.linha_credito.nome|default:"-" }}
+                        </span>
+                        {% if p.operacao %}
+                        <div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 2px;">{{ p.operacao.linha_credito.categoria }}</div>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if p.operacao %}
+                        <div style="font-size: 0.8rem; font-weight: 600;">{{ p.operacao.get_sistema_amortizacao_display }}</div>
+                        <div style="font-size: 0.73rem; color: var(--text-muted);">
+                            {{ p.operacao.taxa_juros|floatformat:2 }}% a.m.{% if p.operacao.indexador %} · {{ p.operacao.indexador.nome }}{% endif %}
+                        </div>
+                        {% else %}
+                        -
+                        {% endif %}
+                    </td>
+                    <td><strong>R$ {{ p.valor_solicitado|floatformat:2|intcomma }}</strong></td>
+                    <td>
+                        <div>{{ p.operacao.prazo_meses|default:"-" }} meses</div>
+                        {% if p.operacao and p.operacao.carencia_meses %}
+                        <div style="font-size: 0.73rem; color: var(--text-muted);">Carência: {{ p.operacao.carencia_meses }} m</div>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if p.status == 'EM_ANALISE' %}
+                            <span class="badge badge-em-analise">Em análise</span>
+                        {% elif p.status == 'APROVADO' %}
+                            <span class="badge badge-aprovado">Aprovado</span>
+                        {% elif p.status == 'REPROVADO' %}
+                            <span class="badge badge-reprovado">Reprovado</span>
+                        {% elif p.status == 'APROVADO_COM_RESSALVA' %}
+                            <span class="badge badge-ressalva">Com ressalva</span>
+                        {% else %}
+                            <span class="badge badge-cancelada">{{ p.get_status_display }}</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <span class="badge" style="background: #f1f5f9; color: #334155;">
+                            Nível {{ p.nivel_votacao_exigido }}
+                        </span>
+                        <div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 2px;">{{ p.estado_votacao.resumo_curto }}</div>
+                    </td>
+                    <td style="text-align: right;">
+                        <a href="{% url 'analise_detalhe' p.id %}" class="btn btn-sm btn-outline-primary" title="Abrir dossiê de análise">
+                            <i class="fa-solid fa-eye"></i> Visualizar
+                        </a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="10" style="text-align: center; padding: 2.5rem; color: var(--text-muted);">
+                        Nenhuma proposta encontrada para os filtros aplicados.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

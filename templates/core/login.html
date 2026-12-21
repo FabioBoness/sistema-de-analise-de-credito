@@ -1,0 +1,105 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login - Sistema de Análise e Risco de Crédito</title>
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body {
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            padding: 1.5rem;
+        }
+        .login-card {
+            width: 100%;
+            max-width: 440px;
+            background: #ffffff;
+            border-radius: var(--radius-lg);
+            padding: 2.5rem;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.4);
+        }
+        .login-header {
+            text-align: center;
+            margin-bottom: 2rem;
+        }
+        .login-logo {
+            width: 56px;
+            height: 56px;
+            background: linear-gradient(135deg, #2563eb, #1d4ed8);
+            border-radius: var(--radius-md);
+            color: #fff;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.75rem;
+            margin-bottom: 1rem;
+            box-shadow: 0 8px 16px rgba(37, 99, 235, 0.3);
+        }
+        .login-title {
+            font-size: 1.35rem;
+            font-weight: 700;
+            color: var(--secondary);
+        }
+        .login-subtitle {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            margin-top: 0.25rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="login-card">
+        <div class="login-header">
+            <div class="login-logo">
+                <i class="fa-solid fa-chart-line"></i>
+            </div>
+            <h1 class="login-title">Análise e Risco de Crédito</h1>
+            <p class="login-subtitle">Acesso seguro ao portal corporativo</p>
+        </div>
+
+        {% if messages %}
+            {% for message in messages %}
+                <div class="alert alert-{{ message.tags }}">
+                    <i class="fa-solid fa-circle-exclamation"></i>
+                    <span>{{ message }}</span>
+                </div>
+            {% endfor %}
+        {% endif %}
+
+        <form method="post" action="{% url 'login' %}">
+            {% csrf_token %}
+            <div class="form-group">
+                <label class="form-label" for="username">Usuário</label>
+                <div style="position: relative;">
+                    <input type="text" id="username" name="username" class="form-control" placeholder="Seu nome de usuário" required autofocus>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="password">Senha</label>
+                <div style="position: relative;">
+                    <input type="password" id="password" name="password" class="form-control" placeholder="••••••••" required>
+                </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 1rem; padding: 0.8rem;">
+                <i class="fa-solid fa-right-to-bracket"></i> Entrar no Sistema
+            </button>
+        </form>
+
+        <div style="margin-top: 1.75rem; padding: 1rem; background-color: var(--bg-subtle); border-radius: var(--radius-md); font-size: 0.78rem; color: var(--text-muted);">
+            <strong>Usuários de Demonstração:</strong><br>
+            • <code>admin</code> / senha <code>123456</code> (Administrador Geral)<br>
+            • <code>joao.silva</code> / senha <code>123456</code> (Analista de Crédito - Nível 1)<br>
+            • <code>maria.oliveira</code> / senha <code>123456</code> (Gestor de Alçada - Nível 2)<br>
+            • <code>carlos.santos</code> / senha <code>123456</code> (Superintendente - Nível 3 e 4)
+        </div>
+    </div>
+</body>
+</html>

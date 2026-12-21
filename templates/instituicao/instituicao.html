@@ -1,0 +1,211 @@
+{% extends 'base.html' %}
+
+{% block title %}Agências - Sistema de Análise e Risco de Crédito{% endblock %}
+
+{% block breadcrumbs %}
+<span>Início</span> / <span>Configurações</span> / <strong>Agências</strong>
+{% endblock %}
+
+{% block content %}
+<!-- Abas do Módulo Configurações -->
+<div class="module-tabs">
+    <a href="{% url 'instituicao_view' %}" class="tab-item active">
+        <i class="fa-solid fa-building-columns"></i> Agências
+    </a>
+    {% if current_user_profile.pode_gerenciar_usuarios or not current_user_profile and request.user.is_superuser %}
+    <a href="{% url 'usuarios_view' %}" class="tab-item">
+        <i class="fa-solid fa-users"></i> Usuários
+    </a>
+    {% endif %}
+</div>
+
+<div class="page-header">
+    <div>
+        <h1 class="page-title">Agências</h1>
+        <p class="page-subtitle">Submódulo de Configurações para gestão de agências, unidades e pontos de atendimento.</p>
+    </div>
+</div>
+
+<!-- Métricas Consolidadas -->
+<div class="kpi-grid">
+    <div class="kpi-card">
+        <div class="kpi-icon blue"><i class="fa-solid fa-building-columns"></i></div>
+        <div>
+            <div class="kpi-value">{{ total_agencias }}</div>
+            <div class="kpi-label">Total de Agências</div>
+        </div>
+    </div>
+
+    <div class="kpi-card">
+        <div class="kpi-icon green"><i class="fa-solid fa-circle-check"></i></div>
+        <div>
+            <div class="kpi-value">{{ total_ativas }}</div>
+            <div class="kpi-label">Agências Ativas</div>
+        </div>
+    </div>
+
+    <div class="kpi-card">
+        <div class="kpi-icon red"><i class="fa-solid fa-circle-xmark"></i></div>
+        <div>
+            <div class="kpi-value">{{ total_inativas }}</div>
+            <div class="kpi-label">Agências Inativas</div>
+        </div>
+    </div>
+</div>
+
+<div style="display: grid; grid-template-columns: 3fr 2fr; gap: 1.5rem;">
+    <!-- Coluna Esquerda: Tabela de Agências -->
+    <div class="card">
+        <div class="card-title">
+            <span><i class="fa-solid fa-network-wired" style="color: var(--primary); margin-right: 8px;"></i> Agências e Unidades</span>
+            <button type="button" onclick="limparFormAgencia()" class="btn btn-sm btn-primary">
+                <i class="fa-solid fa-plus"></i> Nova Agência
+            </button>
+        </div>
+
+        <!-- Filtros Rápidos -->
+        <form method="get" action="{% url 'instituicao_view' %}" style="margin-bottom: 1.25rem; background: var(--bg-subtle, #f8fafc); padding: 0.85rem; border-radius: 8px; border: 1px solid var(--border-color);">
+            <div style="display: flex; gap: 0.5rem; margin-bottom: 0.5rem;">
+                <input type="text" name="q" class="form-control" placeholder="Buscar por código, nome da agência ou cidade..." value="{{ q }}">
+            </div>
+            
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;">
+                <div style="display: flex; align-items: center; gap: 0.5rem;">
+                    <label class="form-label" style="font-size: 0.76rem; font-weight: 600; margin-bottom: 0;">Status:</label>
+                    <select name="status" class="form-control" style="font-size: 0.82rem; padding: 0.25rem 0.6rem; width: 140px;">
+                        <option value="">Todos</option>
+                        <option value="ativa" {% if status_filter == 'ativa' %}selected{% endif %}>Ativas</option>
+                        <option value="inativa" {% if status_filter == 'inativa' %}selected{% endif %}>Inativas</option>
+                    </select>
+                </div>
+
+                <div style="display: flex; gap: 0.5rem;">
+                    {% if q or status_filter %}
+                        <a href="{% url 'instituicao_view' %}" class="btn btn-sm btn-secondary">
+                            <i class="fa-solid fa-xmark"></i> Limpar
+                        </a>
+                    {% endif %}
+                    <button type="submit" class="btn btn-sm btn-primary">
+                        <i class="fa-solid fa-filter"></i> Filtrar
+                    </button>
+                </div>
+            </div>
+        </form>
+
+        <div class="table-responsive">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th style="width: 80px;">Código</th>
+                        <th>Nome da Agência</th>
+                        <th>Município / UF</th>
+                        <th>Status</th>
+                        <th style="text-align: right;">Ações</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for a in agencias %}
+                    <tr {% if agencia_selecionada and agencia_selecionada.id == a.id %}style="background-color: #eff6ff;"{% endif %}>
+                        <td>
+                            <strong style="color: var(--primary); font-family: monospace; font-size: 0.95rem;">{{ a.codigo }}</strong>
+                        </td>
+                        <td>
+                            <strong>{{ a.nome }}</strong>
+                        </td>
+                        <td>
+                            {{ a.cidade|default:"-" }} {% if a.uf %}/ {{ a.uf }}{% endif %}
+                        </td>
+                        <td>
+                            {% if a.ativa %}
+                                <span class="badge badge-aprovado">Ativa</span>
+                            {% else %}
+                                <span class="badge badge-reprovado">Inativa</span>
+                            {% endif %}
+                        </td>
+                        <td style="text-align: right; white-space: nowrap;">
+                            <a href="?agencia_id={{ a.id }}{% if q %}&q={{ q }}{% endif %}{% if status_filter %}&status={{ status_filter }}{% endif %}" class="btn btn-sm btn-outline-primary" title="Editar Agência">
+                                <i class="fa-solid fa-pen-to-square"></i>
+                            </a>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="5" style="text-align: center; padding: 2rem;">Nenhuma agência encontrada com os filtros informados.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Coluna Direita: Formulário de Cadastro e Edição de Agência -->
+    <div class="card" style="border: 2px solid var(--primary-border);">
+        <div class="card-title">
+            <span>
+                <i class="fa-solid fa-building" style="color: var(--primary); margin-right: 8px;"></i>
+                <span id="form-titulo">{% if agencia_selecionada %}Editar Agência {{ agencia_selecionada.codigo }}{% else %}Nova Agência{% endif %}</span>
+            </span>
+            {% if agencia_selecionada %}
+                <a href="{% url 'alternar_status_agencia' agencia_selecionada.id %}" id="btn-status-agencia" class="btn btn-sm {% if agencia_selecionada.ativa %}btn-danger{% else %}btn-success{% endif %}">
+                    {% if agencia_selecionada.ativa %}<i class="fa-solid fa-ban"></i> Inativar{% else %}<i class="fa-solid fa-check"></i> Ativar{% endif %}
+                </a>
+            {% endif %}
+        </div>
+
+        <form method="post" action="{% url 'salvar_agencia' %}" id="form-agencia">
+            {% csrf_token %}
+            <input type="hidden" name="agencia_id" id="id_agencia_id" value="{{ agencia_selecionada.id|default:'' }}">
+
+            <div class="form-grid-2">
+                <div class="form-group">
+                    <label class="form-label required" for="id_codigo">Código / Número</label>
+                    <input type="text" name="codigo" id="id_codigo" class="form-control" placeholder="Ex: 0004" value="{{ agencia_selecionada.codigo|default:'' }}" required>
+                    <small style="color: var(--text-muted); font-size: 0.72rem;">Código identificador único da agência</small>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="id_uf">Estado (UF)</label>
+                    <select name="uf" id="id_uf" class="form-control">
+                        <option value="">Selecione</option>
+                        {% for uf in ufs %}
+                            <option value="{{ uf }}" {% if agencia_selecionada.uf == uf or not agencia_selecionada and uf == 'SC' %}selected{% endif %}>{{ uf }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label required" for="id_nome">Nome da Agência</label>
+                <input type="text" name="nome" id="id_nome" class="form-control" placeholder="Ex: Agência Concórdia - Centro" value="{{ agencia_selecionada.nome|default:'' }}" required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="id_cidade">Cidade / Município</label>
+                <input type="text" name="cidade" id="id_cidade" class="form-control" placeholder="Ex: Concórdia" value="{{ agencia_selecionada.cidade|default:'' }}">
+            </div>
+
+            <div style="display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.5rem;">
+                <button type="submit" class="btn btn-primary" style="width: 100%;">
+                    <i class="fa-solid fa-floppy-disk"></i> Salvar Dados da Agência
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    function limparFormAgencia() {
+        document.getElementById('id_agencia_id').value = '';
+        document.getElementById('id_codigo').value = '';
+        document.getElementById('id_nome').value = '';
+        document.getElementById('id_cidade').value = '';
+        document.getElementById('id_uf').value = 'SC';
+        const btnStatus = document.getElementById('btn-status-agencia');
+        if (btnStatus) btnStatus.style.display = 'none';
+        document.getElementById('form-titulo').innerText = 'Nova Agência';
+        document.getElementById('id_codigo').focus();
+    }
+</script>
+{% endblock %}
